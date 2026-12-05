@@ -3,6 +3,7 @@ import { Download, HardDrive, RotateCcw, ShieldCheck, Upload, AlertTriangle, Fil
 import { useStore } from '../lib/store'
 import { daysBetween, isoDate, longDate, today } from '../lib/format'
 import { Button, Card, Modal, PageHeader, SectionTitle } from '../components/ui'
+import { CloudCard } from '../components/Cloud'
 
 export default function DataPage() {
   const { state, exportBackup, restoreBackup, resetAll, clearActivities, importFiles } = useStore()
@@ -23,14 +24,16 @@ export default function DataPage() {
 
   return (
     <div className="grid gap-5">
-      <PageHeader eyebrow="Todo queda en esta Mac" title="Tus datos" />
+      <PageHeader eyebrow="En este navegador y, si querés, en la nube" title="Tus datos" />
+
+      <CloudCard />
 
       <div className="grid gap-3 lg:grid-cols-2">
         <Card className="p-6">
           <SectionTitle right={<HardDrive size={16} className="text-mute" />}>Dónde se guarda</SectionTitle>
           <p className="text-sm leading-relaxed text-mute">
-            Todo se guarda en la base local de este navegador (IndexedDB: como localStorage, pero con lugar para mapas y fotos). No sale a ningún servidor.
-            Si borrás los datos del navegador o usás otro, no van a estar: por eso conviene bajar un backup cada tanto.
+            Todo se guarda primero en este navegador (IndexedDB), así la app anda rápida y sin conexión.
+            Si activás la sincronización, además queda una copia en tu Supabase; si no, conviene bajar un backup cada tanto.
           </p>
           <div className="mt-4 grid grid-cols-3 gap-3 text-sm">
             <Box l="Salidas" v={String(state.activities.length)} />

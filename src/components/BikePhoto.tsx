@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, useMotionValue, useSpring, useTransform } from 'motion/react'
-import { get, set } from 'idb-keyval'
+import { get } from 'idb-keyval'
+import { putBlob, PULLED_EVENT } from '../lib/cloud'
 import { Camera, ImagePlus, MousePointerClick, Trash2, Move3d } from 'lucide-react'
 import type { Component } from '../lib/types'
 import { useStore } from '../lib/store'
@@ -47,20 +48,26 @@ export default function BikePhoto({ bikeId, fallback, odo, components, placing, 
   const ry = useSpring(useTransform(mx, [-0.5, 0.5], [-7, 7]), { stiffness: 120, damping: 18 })
 
   useEffect(() => { setPhotos(null); setFrame(0); get<string[]>(`photos:${bikeId}`).then((p) => setPhotos(p ?? (fallback ? [fallback] : []))) }, [bikeId, fallback])
+  // si bajaron fotos de la nube, recargar
+  useEffect(() => {
+    const reload = () => get<string[]>(`photos:${bikeId}`).then((p) => setPhotos(p ?? (fallback ? [fallback] : [])))
+    window.addEventListener(PULLED_EVENT, reload)
+    return () => window.removeEventListener(PULLED_EVENT, reload)
+  }, [bikeId, fallback])
   useEffect(() => { setCutout(/^data:image\/png|\.(png|webp)$/.test(photos?.[0] ?? '')) }, [photos])
 
   async function add(files: FileList) {
     try {
       const list = await Promise.all(Array.from(files).filter((f) => f.type.startsWith('image/')).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((f) => toDataURL(f)))
       const next = [...(photos ?? []).filter((p) => p !== fallback), ...list]
-      await set(`photos:${bikeId}`, next)
+      await putBlob(`photos:${bikeId}`, next)
       setPhotos(next)
       toast(list.length > 1 ? `${list.length} fotos agregadas: arrastrá para girar la bici` : 'Foto agregada')
     } catch {
       toast('No pude leer esa imagen. Probá exportarla como PNG o JPG.', 'err')
     }
   }
-  async function clear() { await set(`photos:${bikeId}`, []); setPhotos([]); setFrame(0) }
+  async function clear() { await putBlob(`photos:${bikeId}`, []); setPhotos([]); setFrame(0) }
 
   if (photos === null) return <div className="aspect-[4/3] animate-pulse rounded-2xl bg-panel-2" />
 

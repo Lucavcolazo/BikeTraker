@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { get, set as idbSet, del, keys } from 'idb-keyval'
+import * as cloud from './cloud'
 import type { Activity, AppState, Bike, Component, TrackPoint } from './types'
 import { parseFile } from './parse'
 import { isRide } from './metrics'
@@ -87,6 +88,16 @@ export const initialState = (): AppState => ({
 
 interface Toast { id: string; text: string; tone: 'ok' | 'err' | 'info' }
 
+export interface CloudStatus {
+  enabled: boolean
+  email?: string
+  phase: 'off' | 'syncing' | 'ok' | 'error'
+  lastSync?: string
+  error?: string
+  /** primera vez en este navegador con datos acá y en la nube: hay que elegir */
+  conflict?: { localRides: number; remoteRides: number; remoteAt: string }
+}
+
 interface Ctx {
   state: AppState
   ready: boolean
@@ -102,6 +113,11 @@ interface Ctx {
   clearActivities: () => Promise<void>
   toasts: Toast[]
   toast: (text: string, tone?: Toast['tone']) => void
+  cloud: CloudStatus
+  cloudSignIn: (email: string, password: string) => Promise<void>
+  cloudSignOut: () => Promise<void>
+  syncNow: () => Promise<void>
+  resolveConflict: (keep: 'cloud' | 'local') => Promise<void>
 }
 
 const StoreCtx = createContext<Ctx>(null as unknown as Ctx)
@@ -115,6 +131,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveTimer = useRef<number>()
   const stateRef = useRef(state)
   stateRef.current = state
+  const [cloudSt, setCloudSt] = useState<CloudStatus>({ enabled: cloud.cloudEnabled, phase: 'off' })
+  const userRef = useRef<{ id: string; email?: string } | null>(null)
+  /** true mientras se aplica un estado bajado de la nube (no hay que volver a subirlo) */
+  const applyingRemote = useRef(false)
+  /** sólo se sube después de una primera sincronización exitosa en esta sesión */
+  const synced = useRef(false)
+  const pushTimer = useRef<number>()
+  const busy = useRef(false)
 
   useEffect(() => {
     get<AppState>(KEY)
@@ -147,7 +171,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // sólo bici: saco running, caminatas, etc. que hayan entrado antes (y sus recorridos)
         const other = (s.activities ?? []).filter((a) => !isRide(a))
         if (other.length) {
-          other.forEach((a) => del(trkKey(a.id)).catch(() => {}))
+          other.forEach((a) => cloud.delBlob(trkKey(a.id)).catch(() => {}))
           s = { ...s, activities: s.activities.filter(isRide) }
         }
         setState({ ...initialState(), ...s })
@@ -160,6 +184,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!ready) return
     window.clearTimeout(saveTimer.current)
     saveTimer.current = window.setTimeout(() => idbSet(KEY, state), 250)
+    if (applyingRemote.current) { applyingRemote.current = false; return }
+    if (cloud.cloudEnabled) markDirty()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, ready])
 
   const toast = useCallback((text: string, tone: Toast['tone'] = 'ok') => {
@@ -167,6 +194,200 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setToasts((t) => [...t, { id, text, tone }])
     window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200)
   }, [])
+
+  // ---------------------------------------------------------------- nube
+  const applyRemote = (remote: AppState) => {
+    applyingRemote.current = true
+    setState({ ...initialState(), ...remote })
+  }
+
+  async function markDirty() {
+    const m = await cloud.getMeta()
+    if (!m.dirtyAt) await cloud.setMeta({ ...m, dirtyAt: new Date().toISOString() })
+    schedulePush()
+  }
+
+  function schedulePush(ms = 2500) {
+    if (!userRef.current || !synced.current) return
+    window.clearTimeout(pushTimer.current)
+    pushTimer.current = window.setTimeout(() => { push().catch(() => {}) }, ms)
+  }
+
+  async function push() {
+    const u = userRef.current
+    if (!u || !synced.current) return
+    if (busy.current) return schedulePush(1500)
+    busy.current = true
+    setCloudSt((c) => ({ ...c, phase: 'syncing', error: undefined }))
+    try {
+      const m = await cloud.getMeta()
+      if (m.dirtyAt) {
+        await new Promise((r) => setTimeout(r, 300)) // que termine el guardado local
+        const at = await cloud.pushState(stateRef.current, u.id)
+        const now = await cloud.getMeta()
+        await cloud.setMeta({ ...now, userId: u.id, remoteAt: at, dirtyAt: now.dirtyAt === m.dirtyAt ? undefined : now.dirtyAt })
+      }
+      await cloud.pushBlobs(u.id)
+      setCloudSt((c) => ({ ...c, phase: 'ok', lastSync: new Date().toISOString() }))
+    } catch (e) {
+      setCloudSt((c) => ({ ...c, phase: 'error', error: (e as Error).message }))
+    } finally {
+      busy.current = false
+    }
+  }
+
+  /** baja cambios si otro dispositivo subió algo desde la última vez */
+  async function pull() {
+    const u = userRef.current
+    if (!u || !synced.current || busy.current) return
+    const m = await cloud.getMeta()
+    if (m.dirtyAt) return schedulePush(200)
+    try {
+      const at = await cloud.fetchRemoteAt()
+      if (!at || (m.remoteAt && at <= m.remoteAt)) return
+      busy.current = true
+      setCloudSt((c) => ({ ...c, phase: 'syncing' }))
+      const remote = await cloud.fetchRemote()
+      if (remote) {
+        applyRemote(remote.state)
+        await cloud.pullBlobs(m.remoteAt)
+        await cloud.setMeta({ ...(await cloud.getMeta()), userId: u.id, remoteAt: remote.updated_at })
+      }
+      setCloudSt((c) => ({ ...c, phase: 'ok', lastSync: new Date().toISOString() }))
+    } catch (e) {
+      setCloudSt((c) => ({ ...c, phase: 'error', error: (e as Error).message }))
+    } finally {
+      busy.current = false
+    }
+  }
+
+  /** primera sincronización al abrir la app o al iniciar sesión */
+  async function initialSync() {
+    const u = userRef.current
+    if (!u) return
+    busy.current = true
+    setCloudSt((c) => ({ ...c, phase: 'syncing', error: undefined, email: u.email }))
+    try {
+      const m = await cloud.getMeta()
+      const remote = await cloud.fetchRemote()
+      const local = stateRef.current
+      if (!remote) {
+        // nube vacía: subo todo lo de este navegador
+        const at = await cloud.pushState(local, u.id)
+        await cloud.setMeta({ ...(await cloud.getMeta()), userId: u.id, remoteAt: at, dirtyAt: undefined })
+        synced.current = true
+        await cloud.pushBlobs(u.id, true)
+        toast('Tus datos quedaron guardados en la nube')
+      } else if (m.userId === u.id) {
+        // este navegador ya sincronizaba: gana lo más nuevo
+        synced.current = true
+        const remoteNewer = !m.remoteAt || remote.updated_at > m.remoteAt
+        if (m.dirtyAt && (!remoteNewer || m.dirtyAt > remote.updated_at)) {
+          const at = await cloud.pushState(local, u.id)
+          await cloud.setMeta({ ...(await cloud.getMeta()), remoteAt: at, dirtyAt: undefined })
+        } else if (remoteNewer) {
+          applyRemote(remote.state)
+          await cloud.pullBlobs(m.remoteAt)
+          await cloud.setMeta({ ...(await cloud.getMeta()), remoteAt: remote.updated_at, dirtyAt: undefined })
+        }
+        await cloud.pushBlobs(u.id)
+      } else if (!local.activities.length) {
+        // navegador nuevo y vacío: bajo todo
+        applyRemote(remote.state)
+        await cloud.pullBlobs()
+        await cloud.setMeta({ outbox: {}, userId: u.id, remoteAt: remote.updated_at })
+        synced.current = true
+        toast(`Datos bajados de la nube: ${remote.state.activities?.length ?? 0} salidas`)
+      } else {
+        // datos acá y allá: que elija
+        setCloudSt((c) => ({ ...c, phase: 'ok', conflict: { localRides: local.activities.length, remoteRides: remote.state.activities?.length ?? 0, remoteAt: remote.updated_at } }))
+        return
+      }
+      setCloudSt((c) => ({ ...c, phase: 'ok', lastSync: new Date().toISOString(), conflict: undefined }))
+    } catch (e) {
+      setCloudSt((c) => ({ ...c, phase: 'error', error: (e as Error).message }))
+    } finally {
+      busy.current = false
+    }
+  }
+
+  const resolveConflict = useCallback(async (keep: 'cloud' | 'local') => {
+    const u = userRef.current
+    if (!u) return
+    busy.current = true
+    setCloudSt((c) => ({ ...c, phase: 'syncing', conflict: undefined }))
+    try {
+      if (keep === 'cloud') {
+        const remote = await cloud.fetchRemote()
+        if (remote) {
+          applyRemote(remote.state)
+          await cloud.setMeta({ outbox: {}, userId: u.id, remoteAt: remote.updated_at })
+          await cloud.pullBlobs()
+        }
+        toast('Listo: este navegador ahora tiene lo de la nube')
+      } else {
+        const at = await cloud.pushState(stateRef.current, u.id)
+        await cloud.setMeta({ ...(await cloud.getMeta()), userId: u.id, remoteAt: at, dirtyAt: undefined })
+        await cloud.pushBlobs(u.id, true)
+        // recorridos que estaban sólo en la nube y ya no se usan
+        toast('Listo: la nube ahora tiene lo de este navegador')
+      }
+      synced.current = true
+      setCloudSt((c) => ({ ...c, phase: 'ok', lastSync: new Date().toISOString() }))
+    } catch (e) {
+      setCloudSt((c) => ({ ...c, phase: 'error', error: (e as Error).message }))
+    } finally {
+      busy.current = false
+    }
+  }, [toast])
+
+  // sesión guardada al abrir la app
+  useEffect(() => {
+    if (!ready || !cloud.cloudEnabled) return
+    cloud.currentUser().then((u) => {
+      if (!u) return setCloudSt((c) => ({ ...c, phase: 'off' }))
+      userRef.current = { id: u.id, email: u.email }
+      initialSync()
+    })
+    const onBlob = () => schedulePush(1500)
+    const onFocus = () => { if (document.visibilityState === 'visible') pull() }
+    window.addEventListener(cloud.BLOB_EVENT, onBlob)
+    document.addEventListener('visibilitychange', onFocus)
+    window.addEventListener('focus', onFocus)
+    const iv = window.setInterval(() => pull(), 5 * 60 * 1000)
+    return () => {
+      window.removeEventListener(cloud.BLOB_EVENT, onBlob)
+      document.removeEventListener('visibilitychange', onFocus)
+      window.removeEventListener('focus', onFocus)
+      window.clearInterval(iv)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready])
+
+  const cloudSignIn = useCallback(async (email: string, password: string) => {
+    const u = await cloud.signIn(email, password)
+    userRef.current = { id: u.id, email: u.email }
+    await initialSync()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const cloudSignOut = useCallback(async () => {
+    await push().catch(() => {})
+    await cloud.signOut()
+    userRef.current = null
+    synced.current = false
+    setCloudSt({ enabled: cloud.cloudEnabled, phase: 'off' })
+    toast('Sesión cerrada. Los datos siguen en este navegador.', 'info')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toast])
+
+  const syncNow = useCallback(async () => {
+    if (!synced.current) return initialSync()
+    await push()
+    await pull()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
 
   const update = useCallback((fn: (s: AppState) => AppState) => setState(fn), [])
 
@@ -192,7 +413,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const same = existing.find((a) => a.fileName && a.fileName === activity.fileName && Math.abs(Date.parse(a.start) - t) < 120000)
           if (same) {
             const keepName = !/^Salida (matutina|de la tarde|nocturna)$/.test(same.name) && !activity.name
-            await idbSet(trkKey(same.id), points)
+            await cloud.putBlob(trkKey(same.id), points)
             updated.push({ ...same, ...activity, id: same.id, name: keepName ? same.name : activity.name,
               bikeId: same.bikeId, feel: same.feel, notes: same.notes, zoneMin: same.zoneMin, activeKcal: same.activeKcal, tempC: same.tempC })
             continue
@@ -201,7 +422,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             (a) => Math.abs(Date.parse(a.start) - t) < 120000 && Math.abs(a.distanceKm - activity.distanceKm) < 0.5,
           )
           if (isDup) { dup++; continue }
-          await idbSet(trkKey(activity.id), points)
+          await cloud.putBlob(trkKey(activity.id), points)
           fresh.push(activity)
           added++
         }
@@ -229,7 +450,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [toast])
 
   const deleteActivity = useCallback(async (id: string) => {
-    await del(trkKey(id))
+    await cloud.delBlob(trkKey(id))
     setState((s) => ({ ...s, activities: s.activities.filter((a) => a.id !== id) }))
     toast('Salida eliminada', 'info')
   }, [toast])
@@ -258,8 +479,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       const data = JSON.parse(await file.text())
       if (!['biketraker', 'ruta-verano'].includes(data.app) || !data.state) throw new Error('No parece un backup de BikeTraker')
-      for (const [id, pts] of Object.entries(data.tracks ?? {})) await idbSet(trkKey(id), pts)
-      for (const [id, ph] of Object.entries(data.photos ?? {})) await idbSet(`photos:${id}`, ph)
+      for (const [id, pts] of Object.entries(data.tracks ?? {})) await cloud.putBlob(trkKey(id), pts)
+      for (const [id, ph] of Object.entries(data.photos ?? {})) await cloud.putBlob(`photos:${id}`, ph)
       setState({ ...initialState(), ...data.state })
       toast(`Backup restaurado: ${data.state.activities?.length ?? 0} salidas`)
     } catch (e) {
@@ -269,21 +490,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const clearActivities = useCallback(async () => {
     const n = stateRef.current.activities.length
-    for (const k of await keys()) if (String(k).startsWith('trk:')) await del(k)
+    for (const k of await keys()) if (String(k).startsWith('trk:')) await cloud.delBlob(String(k))
     setState((s) => ({ ...s, activities: [] }))
     toast(`${n} salidas borradas. Plan, bici y registros siguen igual.`, 'info')
   }, [toast])
 
   const resetAll = useCallback(async () => {
-    for (const k of await keys()) if (/^(trk|photos):/.test(String(k))) await del(k)
+    for (const k of await keys()) if (/^(trk|photos):/.test(String(k))) await cloud.delBlob(String(k))
     await del(KEY)
     setState(initialState())
     toast('Datos borrados', 'info')
   }, [toast])
 
   const value = useMemo(
-    () => ({ state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast }),
-    [state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast],
+    () => ({ state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast, cloud: cloudSt, cloudSignIn, cloudSignOut, syncNow, resolveConflict }),
+    [state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast, cloudSt, cloudSignIn, cloudSignOut, syncNow, resolveConflict],
   )
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
 }

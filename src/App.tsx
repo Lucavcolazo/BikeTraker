@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Activity as ActIcon, Bike, CalendarRange, Dumbbell, HeartPulse, LayoutGrid, Map, Upload, Database, Loader2 } from 'lucide-react'
 import { useStore } from './lib/store'
 import { cx } from './components/ui'
+import { CloudBadge, CloudConflict } from './components/Cloud'
 import Overview from './pages/Overview'
 import Activities from './pages/Activities'
 import ActivityDetail from './pages/ActivityDetail'
@@ -93,6 +94,7 @@ export default function App() {
             Importar salidas
           </button>
           <p className="mt-2 px-1 text-center text-[11px] leading-snug text-dim">GPX, FIT, TCX o el ZIP de Strava. También podés soltarlos en cualquier lado.</p>
+          <div className="mt-3 flex justify-center"><CloudBadge /></div>
         </div>
       </aside>
 
@@ -143,6 +145,8 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <CloudConflict />
 
       {/* Toasts */}
       <div className="fixed bottom-24 right-4 z-[3001] flex flex-col gap-2 lg:bottom-6">

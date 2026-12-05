@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@garmin/fitsdk": "^21.223.0",
+    "@supabase/supabase-js": "^2.120.0",
     "fflate": "^0.8.2",
     "idb-keyval": "^6.2.1",
     "leaflet": "^1.9.4",
