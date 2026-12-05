@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'motion/react'
-import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Moon, Navigation, Sun, Thermometer, Wind } from 'lucide-react'
+import { Droplets, Navigation, Wind } from 'lucide-react'
+import WeatherArt from './WeatherArt'
 import type { Activity } from '../lib/types'
-import { Card, Ring, cx } from './ui'
+import { Card, Ring } from './ui'
 
 /** Open-Meteo: sin API key. */
 const API = 'https://api.open-meteo.com/v1/forecast'
@@ -44,15 +45,6 @@ export function rideScore(h: Hour): Verdict {
   return { score: s, label, color, issues }
 }
 
-function icon(code: number, day: boolean, size = 18) {
-  if (code >= 95) return <CloudLightning size={size} />
-  if (code >= 80 || (code >= 61 && code <= 67)) return <CloudRain size={size} />
-  if (code >= 51 && code <= 57) return <CloudDrizzle size={size} />
-  if (code === 45 || code === 48) return <CloudFog size={size} />
-  if (code === 3) return <Cloud size={size} />
-  if (code === 1 || code === 2) return day ? <CloudSun size={size} /> : <Moon size={size} />
-  return day ? <Sun size={size} /> : <Moon size={size} />
-}
 const DESC: Record<number, string> = { 0: 'Despejado', 1: 'Mayormente despejado', 2: 'Parcialmente nublado', 3: 'Nublado', 45: 'Niebla', 48: 'Niebla', 51: 'Llovizna', 53: 'Llovizna', 55: 'Llovizna', 61: 'Lluvia débil', 63: 'Lluvia', 65: 'Lluvia fuerte', 80: 'Chaparrones', 81: 'Chaparrones', 82: 'Chaparrones fuertes', 95: 'Tormenta', 96: 'Tormenta con granizo', 99: 'Tormenta con granizo' }
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO']
 
@@ -131,15 +123,14 @@ export default function WeatherCard({ activities }: { activities: Activity[] }) 
   const idx = Math.max(0, hours.findIndex((h) => h.time === k))
   const now = hours[idx]
   const v = rideScore(now)
-  const next = hours.slice(idx, idx + 12)
+  const next = hours.slice(idx, idx + 13)
   const win = bestWindow(hours, idx)
-  const hh = (t: string) => `${+t.slice(11, 13)} h`
 
   return (
     <Card className="p-5">
-      <div className="grid gap-5 lg:grid-cols-[auto_1fr_1.25fr] lg:items-center">
+      <div className="grid gap-6 lg:grid-cols-[auto_auto_1fr] lg:items-center lg:gap-8">
         <div className="flex items-center gap-4">
-          <Ring pct={v.score / 100} size={92} stroke={8} color={v.color}>
+          <Ring pct={v.score / 100} size={92} stroke={7} color={v.color}>
             <div className="font-display text-2xl font-semibold leading-none tnum">{v.score}</div>
           </Ring>
           <div>
@@ -151,44 +142,88 @@ export default function WeatherCard({ activities }: { activities: Activity[] }) 
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-5 gap-y-2.5 text-sm">
-          <div className="col-span-2 flex items-center gap-2 text-mute">{icon(now.code, now.day)} {DESC[now.code] ?? ''}</div>
-          <Datum icon={<Thermometer size={13} />} v={`${Math.round(now.temp)}°`} s={`ST ${Math.round(now.feels)}°`} />
-          <Datum icon={<Droplets size={13} />} v={`${now.rainProb}%`} s={now.rain ? `${now.rain} mm` : 'lluvia'} />
-          <Datum icon={<Wind size={13} />} v={`${Math.round(now.wind)}`} s={`ráf. ${Math.round(now.gust)} km/h`} />
-          <Datum icon={<Navigation size={13} style={{ transform: `rotate(${now.dir + 180}deg)` }} />} v={COMPASS[Math.round(now.dir / 45) % 8]} s={now.day ? `UV ${Math.round(now.uv)}` : ''} />
+        <div className="flex items-center gap-4 lg:border-l lg:border-line lg:pl-8">
+          <WeatherArt code={now.code} day={now.day} size={72} />
+          <div className="grid gap-1.5">
+            <div className="flex items-baseline gap-2">
+              <span className="font-display text-[34px] font-semibold leading-none tnum">{Math.round(now.temp)}°</span>
+              <span className="text-sm text-mute">{DESC[now.code] ?? ''}</span>
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-mute">
+              <span>ST <span className="text-ink tnum">{Math.round(now.feels)}°</span></span>
+              <span className="inline-flex items-center gap-1"><Wind size={12} /> <span className="text-ink tnum">{Math.round(now.wind)}</span> · ráf. <span className="text-ink tnum">{Math.round(now.gust)}</span> km/h
+                <Navigation size={11} className="text-dim" style={{ transform: `rotate(${now.dir + 180}deg)` }} />{COMPASS[Math.round(now.dir / 45) % 8]}</span>
+              <span className="inline-flex items-center gap-1"><Droplets size={12} /> <span className="text-ink tnum">{now.rainProb}%</span></span>
+              {now.day && <span>UV <span className="text-ink tnum">{Math.round(now.uv)}</span></span>}
+            </div>
+          </div>
         </div>
 
-        <div>
-          <div className="mb-2 flex items-baseline justify-between text-xs">
-            <span className="text-mute">Próximas horas</span>
-            {win && <span className="text-mute">Mejor: <span className="text-ink">{win.tomorrow ? 'mañana ' : ''}{+win.start.slice(11, 13)}–{+win.end.slice(11, 13) + 1} h</span></span>}
-          </div>
-          <div className="flex h-[92px] items-end gap-1">
-            {next.map((h, i) => {
-              const r = rideScore(h)
-              const inWin = win && h.time >= win.start && h.time <= win.end
-              return (
-                <div key={h.time} className="flex flex-1 flex-col items-center gap-1" title={`${hh(h.time)} · ${r.label} · ${Math.round(h.feels)}° · ráf. ${Math.round(h.gust)} km/h · lluvia ${h.rainProb}%`}>
-                  <motion.div initial={{ height: 0 }} animate={{ height: `${Math.max(8, r.score) * 0.62}px` }} transition={{ delay: i * 0.03, duration: 0.45, ease: 'easeOut' }}
-                    className={cx('w-full rounded-[4px]', inWin && 'ring-1 ring-ink/40')} style={{ background: r.color, opacity: i === 0 ? 1 : 0.75 }} />
-                  <span className={cx('text-[10px] tnum', i === 0 ? 'text-ink' : 'text-dim')}>{i === 0 ? 'ya' : +h.time.slice(11, 13)}</span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
+        <HoursChart hours={next} win={win && !win.tomorrow ? win : null} label={win ? `${win.tomorrow ? 'mañana ' : ''}${+win.start.slice(11, 13)}–${+win.end.slice(11, 13) + 1} h` : null} />
       </div>
     </Card>
   )
 }
 
-function Datum({ icon, v, s }: { icon: React.ReactNode; v: string; s: string }) {
+/** curva fina de temperatura; cada punto lleva el color de qué tan bueno está para salir */
+function HoursChart({ hours, win, label }: { hours: Hour[]; win: { start: string; end: string } | null; label: string | null }) {
+  const [hover, setHover] = useState<number | null>(null)
+  const W = 420, H = 104, PX = 10, TOP = 22, BOT = 26
+  const n = hours.length
+  const temps = hours.map((h) => h.temp)
+  const lo = Math.min(...temps) - 1, hi = Math.max(...temps) + 1
+  const x = (i: number) => PX + (i * (W - PX * 2)) / Math.max(1, n - 1)
+  const y = (t: number) => TOP + (1 - (t - lo) / Math.max(1, hi - lo)) * (H - TOP - BOT)
+  const pts = hours.map((h, i) => [x(i), y(h.temp)] as const)
+  // curva suave (catmull-rom → bezier)
+  const d = pts.reduce((acc, p, i) => {
+    if (!i) return `M${p[0]},${p[1]}`
+    const p0 = pts[i - 2] ?? pts[i - 1], p1 = pts[i - 1], p3 = pts[i + 1] ?? p
+    const c1 = [p1[0] + (p[0] - p0[0]) / 6, p1[1] + (p[1] - p0[1]) / 6]
+    const c2 = [p[0] - (p3[0] - p1[0]) / 6, p[1] - (p3[1] - p1[1]) / 6]
+    return `${acc} C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p[0]},${p[1]}`
+  }, '')
+  const area = `${d} L${x(n - 1)},${H - BOT} L${x(0)},${H - BOT} Z`
+  const wi = win ? [hours.findIndex((h) => h.time === win.start), hours.findIndex((h) => h.time === win.end)] : null
+  const scores = hours.map(rideScore)
+  const hv = hover !== null ? hours[hover] : null
+
   return (
-    <div className="flex items-baseline gap-2">
-      <span className="translate-y-[1px] text-dim">{icon}</span>
-      <span className="font-display text-lg font-semibold tnum">{v}</span>
-      <span className="text-xs text-mute">{s}</span>
+    <div className="min-w-0">
+      <div className="mb-1 flex items-baseline justify-between text-xs">
+        <span className="text-mute">{hv ? <><span className="text-ink">{hover ? `${+hv.time.slice(11, 13)} h` : 'Ahora'}</span> · <span style={{ color: scores[hover!].color }}>{scores[hover!].label}</span> · ráf. {Math.round(hv.gust)} km/h · lluvia {hv.rainProb}%</> : 'Próximas horas'}</span>
+        {label && !hv && <span className="text-mute">Mejor <span className="text-ink">{label}</span></span>}
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full overflow-visible" onMouseLeave={() => setHover(null)}>
+        <defs>
+          <linearGradient id="wx-area" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" stopColor="#e6dfcf" stopOpacity="0.14" />
+            <stop offset="1" stopColor="#e6dfcf" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {wi && wi[0] >= 0 && wi[1] >= 0 && (
+          <rect x={x(wi[0]) - 8} y={TOP - 14} width={x(wi[1]) - x(wi[0]) + 16} height={H - TOP - BOT + 18} rx={8} fill="#e6dfcf" opacity={0.05} />
+        )}
+        <line x1={PX} x2={W - PX} y1={H - BOT} y2={H - BOT} stroke="rgb(255 255 255 / 0.07)" />
+        <motion.path d={area} fill="url(#wx-area)" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.3 }} />
+        <motion.path d={d} fill="none" stroke="#e6dfcf" strokeOpacity={0.55} strokeWidth={1.5} strokeLinecap="round"
+          initial={{ pathLength: 0 } as never} animate={{ pathLength: 1 } as never} transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }} />
+        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={TOP - 8} y2={H - BOT} stroke="rgb(255 255 255 / 0.15)" strokeDasharray="2 3" />}
+        {hours.map((h, i) => {
+          const showT = i === 0 || i % 3 === 0 || i === hover
+          return (
+            <g key={h.time}>
+              {showT && <text x={x(i)} y={y(h.temp) - 9} textAnchor="middle" fontSize={11} fill={i === hover || i === 0 ? '#f2f3f5' : '#8d8f98'} className="tnum">{Math.round(h.temp)}°</text>}
+              <motion.circle cx={x(i)} cy={y(h.temp)} r={i === hover ? 4.5 : i === 0 ? 4 : 2.6} fill={scores[i].color} stroke="#0c0c0e" strokeWidth={1.5}
+                initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.25 + i * 0.04 }} />
+              {/* lluvia: marca fina bajo el eje */}
+              {h.rainProb > 15 && <rect x={x(i) - 1} y={H - BOT + 3} width={2} height={Math.max(2, h.rainProb / 100 * 6)} rx={1} fill="#5cc8ff" opacity={0.7} />}
+              {(i % 2 === 0) && <text x={x(i)} y={H - 4} textAnchor="middle" fontSize={10} fill={i === 0 ? '#f2f3f5' : '#5c5e68'} className="tnum">{i === 0 ? 'ya' : +h.time.slice(11, 13)}</text>}
+              <rect x={x(i) - (W - PX * 2) / (n - 1) / 2} y={0} width={(W - PX * 2) / (n - 1)} height={H} fill="transparent" onMouseEnter={() => setHover(i)} onTouchStart={() => setHover(i)} />
+            </g>
+          )
+        })}
+      </svg>
     </div>
   )
 }
