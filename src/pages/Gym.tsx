@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { motion } from 'motion/react'
 import { Dumbbell, TrendingUp } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { gymDayNames, gymNotes, gymRoutine, GYM_START } from '../lib/plan'
+import { gymDayNames, gymRoutine, GYM_START } from '../lib/plan'
 import { addDays, daysBetween, today } from '../lib/format'
 import { Card, PageHeader, cx } from '../components/ui'
 
@@ -20,7 +20,6 @@ export default function GymPage() {
     <div>
       <PageHeader eyebrow="Lunes A · miércoles B · viernes C" title="Gym"
         right={<div className="rounded-xl border border-line px-4 py-2 text-sm"><span className="font-display text-lg font-semibold tnum">{doneCount}</span><span className="text-mute"> / 24 sesiones</span></div>} />
-      <p className="mb-5 max-w-2xl text-sm text-mute">{gymNotes} Anotá los kg de cada semana; la flecha muestra cuánto subiste desde la primera.{!started && ' Arranca el lunes 4 de enero.'}</p>
 
       <div className="mb-5 flex gap-1.5 overflow-x-auto">
         {Array.from({ length: 8 }, (_, i) => i + 1).map((w) => {

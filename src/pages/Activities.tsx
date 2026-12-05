@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { ChevronDown, FileUp, PencilLine, Route, Search, Watch, HeartPulse, SlidersHorizontal, X } from 'lucide-react'
+import { FileUp, PencilLine, Route, Search, HeartPulse, SlidersHorizontal, X } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { weekStart, isoDate, shortDate, addDays, km, dur, dow, timeOf, today } from '../lib/format'
 import { totals } from '../lib/metrics'
@@ -14,7 +14,6 @@ export default function Activities() {
   const { state, importFiles } = useStore()
   const [manual, setManual] = useState(false)
   const [q, setQ] = useState('')
-  const [help, setHelp] = useState(false)
   const [open, setOpen] = useState(false)
   const [f, setF] = useState<Filters>(loadFilters)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -81,26 +80,6 @@ export default function Activities() {
         }
       />
 
-      <Card className="mb-5 overflow-hidden">
-        <button onClick={() => setHelp((h) => !h)} className="flex w-full items-center gap-3 px-5 py-4 text-left text-sm">
-          <Watch size={17} className="text-volt-ink" />
-          <span className="flex-1">¿Cómo saco los archivos del Apple Watch o de Strava?</span>
-          <ChevronDown size={16} className={cx('text-mute transition-transform', help && 'rotate-180')} />
-        </button>
-        <motion.div initial={false} animate={{ height: help ? 'auto' : 0 }} className="overflow-hidden">
-          <div className="grid gap-5 border-t border-line px-5 py-5 text-sm text-mute md:grid-cols-3">
-            <HelpCol n="1" title="Una salida desde Strava">
-              Abrí la actividad en strava.com (desde la compu) → menú <b className="text-ink">⋯</b> → <b className="text-ink">Exportar GPX</b> o <b className="text-ink">Exportar original</b> (.fit). Soltalo acá. Trae mapa, pulso, cadencia y altimetría.
-            </HelpCol>
-            <HelpCol n="2" title="Todo tu historial de Strava">
-              strava.com → Configuración → Mi cuenta → <b className="text-ink">Descargar o eliminar tu cuenta</b> → Solicitar archivo. Te llega un .zip por mail: subilo entero, lee los nombres desde activities.csv.
-            </HelpCol>
-            <HelpCol n="3" title="Sin archivo">
-              Usá <b className="text-ink">Cargar a mano</b> y copiá el resumen de la app Fitness del iPhone: tiempo, distancia, kcal, desnivel, FC media/máx y minutos en cada zona. Sin mapa, pero cuenta para todo lo demás.
-            </HelpCol>
-          </div>
-        </motion.div>
-      </Card>
 
       {state.activities.length > 0 && (
         <div className="mb-5 grid gap-3">
@@ -155,7 +134,7 @@ export default function Activities() {
 
       {!state.activities.length ? (
         <Card>
-          <Empty icon={<Route size={22} />} title="Cargá tu primera salida" text="Arrastrá un .gpx/.fit de Strava, o cargala a mano con los datos del Watch."
+          <Empty icon={<Route size={22} />} title="Cargá tu primera salida" text=""
             action={<div className="flex gap-2"><Button onClick={() => setManual(true)}>Cargar a mano</Button><Button variant="primary" onClick={() => fileRef.current?.click()}>Importar archivo</Button></div>} />
         </Card>
       ) : (
@@ -252,11 +231,3 @@ function Range({ label, unit, min, max, onMin, onMax, quick, onQuick }: { label:
   )
 }
 
-function HelpCol({ n, title, children }: { n: string; title: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="mb-1.5 flex items-center gap-2 text-ink"><span className="grid h-5 w-5 place-items-center rounded-full bg-volt/15 text-[11px] font-semibold text-volt-ink">{n}</span>{title}</div>
-      <p className="leading-relaxed">{children}</p>
-    </div>
-  )
-}

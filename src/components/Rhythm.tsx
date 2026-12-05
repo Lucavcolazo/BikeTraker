@@ -117,9 +117,8 @@ export default function MonthAndRhythm() {
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
-            <p className="mt-2 text-[11px] text-dim">Comparando tus últimas 5 salidas con las 5 anteriores. Si con el mismo pulso vas más rápido (sube la eficiencia), estás ganando base.</p>
           </>
-        ) : <p className="py-12 text-center text-sm text-mute">Con un par de salidas ves cómo evolucionan tu velocidad y tu pulso.</p>}
+        ) : <p className="py-12 text-center text-sm text-mute">Sin salidas todavía.</p>}
       </Card>
     </div>
   )

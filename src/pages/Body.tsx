@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { Bar as RBar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Activity as ActIcon, Flame, Gauge, HeartPulse, Mountain, Pencil, Scale, Timer, TrendingDown, TrendingUp } from 'lucide-react'
+import { Activity as ActIcon, Flame, Gauge, HeartPulse, Mountain, Pencil, Timer, TrendingDown, TrendingUp } from 'lucide-react'
 import type { Activity, Profile } from '../lib/types'
 import { useStore } from '../lib/store'
 import { activityZones, formLabel, loadSeries, ridesOnly, trimp, zoneBounds, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
@@ -94,7 +94,7 @@ export default function BodyPage() {
 
   return (
     <div className="grid gap-5">
-      <PageHeader eyebrow="Cómo está el motor · resumen semanal" title="Estado físico" />
+      <PageHeader title="Estado físico" />
 
       {/* esta semana */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -125,16 +125,12 @@ export default function BodyPage() {
               </ComposedChart>
             </ResponsiveContainer>
           </div>
-        ) : <p className="py-16 text-center text-sm text-mute">Aparece cuando tengas salidas cargadas.</p>}
-        <p className="mt-3 text-xs leading-relaxed text-mute">
-          <span className="text-sky">Fitness</span> es tu carga promedio de las últimas 6 semanas: si sube semana a semana, estás construyendo base.
-          La <span className="text-volt-ink">forma</span> compara eso con los últimos 7 días; muy negativa varias semanas seguidas pide una semana tranquila.
-        </p>
+        ) : <p className="py-16 text-center text-sm text-mute">Sin salidas todavía.</p>}
       </Card>
 
       {/* resumen por semana */}
       <div>
-        <SectionTitle right={<span className="text-xs text-dim">Cómo te sentiste: opcional, un toque</span>}>Semana por semana</SectionTitle>
+        <SectionTitle right={<span className="text-xs text-dim">¿Cómo te sentiste?</span>}>Semana por semana</SectionTitle>
         <div className="grid gap-2">
           {groupWeeks([...weeks].reverse()).map((g, i) =>
             'gap' in g ? (
@@ -249,7 +245,6 @@ function ProfileView({ p }: { p: Profile }) {
           </div>
         ))}
       </div>
-      <p className="mt-3 flex items-center gap-1.5 text-xs text-dim"><Scale size={12} /> Se cargan una vez; actualizalos sólo cuando cambien.</p>
     </div>
   )
 }
@@ -272,9 +267,9 @@ function ProfileForm({ onDone }: { onDone: () => void }) {
         <Field label="Peso (kg)"><input className="field" type="number" step="0.1" value={p.weightKg ?? ''} onChange={set('weightKg')} /></Field>
         <Field label="Altura (cm)"><input className="field" type="number" value={p.heightCm ?? ''} onChange={set('heightCm')} /></Field>
         <Field label="Año de nacimiento"><input className="field" type="number" value={p.birthYear ?? ''} onChange={set('birthYear')} /></Field>
-        <Field label="VO₂ máx" hint="Salud → Capacidad cardiorresp."><input className="field" type="number" step="0.1" value={p.vo2max ?? ''} onChange={set('vo2max')} /></Field>
-        <Field label="FC máxima" hint={est ? `Por edad: ~${est}` : 'La más alta que viste'}><input className="field" type="number" value={p.hrMax ?? ''} onChange={set('hrMax')} /></Field>
-        <Field label="FC en reposo" hint="Promedio en Salud"><input className="field" type="number" value={p.hrRest ?? ''} onChange={set('hrRest')} /></Field>
+        <Field label="VO₂ máx"><input className="field" type="number" step="0.1" value={p.vo2max ?? ''} onChange={set('vo2max')} /></Field>
+        <Field label="FC máxima" hint={est ? `Por edad: ~${est}` : undefined}><input className="field" type="number" value={p.hrMax ?? ''} onChange={set('hrMax')} /></Field>
+        <Field label="FC en reposo"><input className="field" type="number" value={p.hrRest ?? ''} onChange={set('hrRest')} /></Field>
         <Field label="Peso objetivo (kg)"><input className="field" type="number" step="0.5" value={p.weightGoal ?? ''} onChange={set('weightGoal')} /></Field>
       </div>
       <div className="flex justify-end gap-2">
@@ -302,7 +297,6 @@ function Zones({ p }: { p: Profile }) {
           </div>
         ))}
       </div>
-      <p className="mt-3 text-xs text-dim">Calculadas como el Apple Watch (% de FC de reserva) con tu FC máxima y de reposo.</p>
     </Card>
   )
 }

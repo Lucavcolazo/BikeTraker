@@ -26,7 +26,7 @@ export default function MapPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Por dónde anduviste" title="Mapa" right={<Segmented value={range} onChange={setRange} options={[{ value: '30', label: '30 días' }, { value: '90', label: '90 días' }, { value: 'all', label: 'Todo' }]} />} />
+      <PageHeader title="Mapa" right={<Segmented value={range} onChange={setRange} options={[{ value: '30', label: '30 días' }, { value: '90', label: '90 días' }, { value: 'all', label: 'Todo' }]} />} />
       {!list.length ? (
         <Card><Empty icon={<MapIcon size={22} />} title="Sin recorridos todavía" text="Cuando importes salidas con GPS (GPX o FIT), aparecen todas acá superpuestas." /></Card>
       ) : (

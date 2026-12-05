@@ -125,7 +125,7 @@ export default function ActivityDetail({ id }: { id: string }) {
             )}
           </Card>
         ) : (
-          <Card className="grid place-items-center p-10 text-center text-sm text-mute">Esta salida no tiene recorrido GPS. Si la tenés en Strava, exportá el GPX y volvé a importarla para ver el mapa.</Card>
+          <Card className="grid place-items-center p-10 text-center text-sm text-mute">Sin recorrido GPS</Card>
         )}
 
         <Card className="grid grid-cols-2 content-start gap-x-4 gap-y-5 p-5">
@@ -189,7 +189,7 @@ export default function ActivityDetail({ id }: { id: string }) {
                 </div>
               ))}
             </div>
-          ) : <p className="py-6 text-center text-sm text-mute">Sin datos de pulso. Podés cargar los minutos por zona desde Editar.</p>}
+          ) : <p className="py-6 text-center text-sm text-mute">Sin datos de pulso.</p>}
         </Card>
 
         {splits.length > 1 && (
@@ -213,7 +213,7 @@ export default function ActivityDetail({ id }: { id: string }) {
 
       {edit && <ActivityForm open={edit} onClose={() => setEdit(false)} activity={a} />}
       <Modal open={confirm} onClose={() => setConfirm(false)} title="¿Eliminar esta salida?">
-        <p className="mb-5 text-sm text-mute">Se borra «{a.name}» y su recorrido de este navegador. Si tenés un backup, ahí sigue.</p>
+        <p className="mb-5 text-sm text-mute">Se borra «{a.name}» con su recorrido.</p>
         <div className="flex justify-end gap-2">
           <Button onClick={() => setConfirm(false)}>Cancelar</Button>
           <Button variant="danger" onClick={async () => { await deleteActivity(a.id); go('salidas') }}>Eliminar</Button>

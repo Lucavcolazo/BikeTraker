@@ -40,7 +40,6 @@ export default function PlanPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Tu guía de entrenamiento"
         title="Planes"
         right={<>
           <Button onClick={() => fileRef.current?.click()}><FileSpreadsheet size={16} /> Importar Excel</Button>
@@ -87,7 +86,7 @@ export default function PlanPage() {
             {!plan.active && (
               <Card className="flex items-center gap-3 border-dashed p-4 text-sm text-mute">
                 <EyeOff size={16} />
-                <span className="flex-1">Plan desactivado: queda como guía, pero no cuenta en el inicio ni en el calendario. Tus salidas suman igual.</span>
+                <span className="flex-1">Plan desactivado</span>
                 <Button variant="soft" onClick={() => setPlan((p) => ({ ...p, active: true }))}>Activar</Button>
               </Card>
             )}
@@ -236,7 +235,6 @@ function NewPlanModal({ open, onClose, onCreate, color }: { open: boolean; onClo
           <Field label="Empieza (lunes)"><input className="field" type="date" value={start} onChange={(e) => setStart(weekStart(e.target.value))} /></Field>
           <Field label="Semanas"><input className="field" type="number" min={1} max={30} value={weeks} onChange={(e) => setWeeks(Math.max(1, +e.target.value || 1))} /></Field>
         </div>
-        <p className="text-xs text-mute">Se crea vacío (todo descanso) y lo completás día por día en modo edición.</p>
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancelar</Button>
           <Button variant="primary" onClick={() => {

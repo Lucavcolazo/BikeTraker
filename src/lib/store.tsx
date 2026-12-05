@@ -114,6 +114,8 @@ interface Ctx {
   toasts: Toast[]
   toast: (text: string, tone?: Toast['tone']) => void
   cloud: CloudStatus
+  /** con nube configurada hay que iniciar sesión para ver la app */
+  auth: 'checking' | 'out' | 'in'
   cloudSignIn: (email: string, password: string) => Promise<void>
   cloudSignOut: () => Promise<void>
   syncNow: () => Promise<void>
@@ -132,6 +134,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state)
   stateRef.current = state
   const [cloudSt, setCloudSt] = useState<CloudStatus>({ enabled: cloud.cloudEnabled, phase: 'off' })
+  const [auth, setAuth] = useState<Ctx['auth']>(cloud.cloudEnabled ? 'checking' : 'in')
+  useEffect(() => {
+    if (!cloud.cloudEnabled) return
+    cloud.currentUser().then((u) => setAuth(u ? 'in' : 'out'))
+    const sub = cloud.sb()!.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') setAuth('out') })
+    return () => sub.data.subscription.unsubscribe()
+  }, [])
   const userRef = useRef<{ id: string; email?: string } | null>(null)
   /** true mientras se aplica un estado bajado de la nube (no hay que volver a subirlo) */
   const applyingRemote = useRef(false)
@@ -367,7 +376,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const cloudSignIn = useCallback(async (email: string, password: string) => {
     const u = await cloud.signIn(email, password)
     userRef.current = { id: u.id, email: u.email }
-    await initialSync()
+    setAuth('in')
+    initialSync()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -377,7 +387,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     userRef.current = null
     synced.current = false
     setCloudSt({ enabled: cloud.cloudEnabled, phase: 'off' })
-    toast('Sesión cerrada. Los datos siguen en este navegador.', 'info')
+    setAuth('out')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toast])
 
@@ -503,8 +513,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [toast])
 
   const value = useMemo(
-    () => ({ state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast, cloud: cloudSt, cloudSignIn, cloudSignOut, syncNow, resolveConflict }),
-    [state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast, cloudSt, cloudSignIn, cloudSignOut, syncNow, resolveConflict],
+    () => ({ state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast, cloud: cloudSt, auth, cloudSignIn, cloudSignOut, syncNow, resolveConflict }),
+    [state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast, cloudSt, auth, cloudSignIn, cloudSignOut, syncNow, resolveConflict],
   )
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
 }

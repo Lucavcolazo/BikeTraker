@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Activity as ActIcon, Bike, CalendarRange, Dumbbell, HeartPulse, LayoutGrid, Map, Upload, Database, Loader2 } from 'lucide-react'
 import { useStore } from './lib/store'
 import { cx } from './components/ui'
-import { CloudBadge, CloudConflict } from './components/Cloud'
+import { CloudBadge, CloudConflict, Login } from './components/Cloud'
 import Overview from './pages/Overview'
 import Activities from './pages/Activities'
 import ActivityDetail from './pages/ActivityDetail'
@@ -38,7 +38,7 @@ const NAV = [
 
 export default function App() {
   const route = useRoute()
-  const { ready, importFiles, importing, toasts } = useStore()
+  const { ready, importFiles, importing, toasts, auth } = useStore()
   const [drag, setDrag] = useState(false)
   const depth = useRef(0)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -58,6 +58,9 @@ export default function App() {
     }
   })()
 
+  if (auth === 'checking') return <div className="grid min-h-dvh place-items-center text-mute"><Loader2 className="animate-spin" /></div>
+  if (auth === 'out') return <Login />
+
   return (
     <div
       className="min-h-dvh"
@@ -72,7 +75,6 @@ export default function App() {
           <Logo />
           <div>
             <div className="font-display text-[17px] font-semibold leading-none">BikeTraker</div>
-            <div className="mt-1 text-[11px] text-mute">dic 2026 → feb 2027</div>
           </div>
         </a>
         <nav className="flex flex-col gap-0.5">
@@ -93,7 +95,6 @@ export default function App() {
             {importing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
             Importar salidas
           </button>
-          <p className="mt-2 px-1 text-center text-[11px] leading-snug text-dim">GPX, FIT, TCX o el ZIP de Strava. También podés soltarlos en cualquier lado.</p>
           <div className="mt-3 flex justify-center"><CloudBadge /></div>
         </div>
       </aside>
@@ -101,9 +102,12 @@ export default function App() {
       {/* Mobile top bar */}
       <header className="sticky top-0 z-[1000] flex items-center justify-between border-b border-line bg-bg/85 px-4 py-3 backdrop-blur-xl lg:hidden">
         <a href="#/" className="flex items-center gap-2"><Logo /><span className="font-display font-semibold">BikeTraker</span></a>
+        <div className="flex items-center gap-3">
+        <CloudBadge iconOnly />
         <button onClick={() => fileRef.current?.click()} className="flex items-center gap-1.5 rounded-lg bg-volt px-3 py-1.5 text-xs font-semibold text-black">
           {importing ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Importar
         </button>
+        </div>
       </header>
 
       <input ref={fileRef} type="file" multiple accept=".gpx,.fit,.tcx,.gz,.zip" className="hidden" onChange={(e) => { if (e.target.files) importFiles(e.target.files); e.target.value = '' }} />

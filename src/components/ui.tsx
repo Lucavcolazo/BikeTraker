@@ -143,7 +143,7 @@ export function Empty({ icon, title, text, action }: { icon: ReactNode; title: s
     <div className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
       <div className="grid h-12 w-12 place-items-center rounded-2xl bg-volt/10 text-volt-ink">{icon}</div>
       <div className="font-display text-lg font-semibold">{title}</div>
-      <p className="max-w-sm text-sm text-mute">{text}</p>
+      {text && <p className="max-w-sm text-sm text-mute">{text}</p>}
       {action}
     </div>
   )

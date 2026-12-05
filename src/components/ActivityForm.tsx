@@ -151,7 +151,7 @@ export default function ActivityForm({ open, onClose, activity }: { open: boolea
         )}
 
         {!(imported && activity?.hrSec) && (
-          <Group title="Tiempo en zonas de FC (minutos)" hint="En la app Fitness: entrenamiento → Frecuencia cardíaca → Zonas">
+          <Group title="Tiempo en zonas de FC (minutos)">
             <div className="grid grid-cols-5 gap-2">
               {[0, 1, 2, 3, 4].map((z) => (
                 <label key={z} className="flex flex-col gap-1.5">
@@ -171,7 +171,7 @@ export default function ActivityForm({ open, onClose, activity }: { open: boolea
         )}
 
         <Group title="Cómo te sentiste">
-          <Field label={`Esfuerzo ${f.feel ? `· ${f.feel}/10` : ''}`} hint="Como el «Esfuerzo» del Apple Watch: 1 fácil, 10 al límite">
+          <Field label={`Esfuerzo ${f.feel ? `· ${f.feel}/10` : ''}`}>
             <div className="flex gap-1">
               {Array.from({ length: 10 }, (_, i) => i + 1).map((v) => (
                 <button key={v} type="button" onClick={() => setF((x) => ({ ...x, feel: x.feel === String(v) ? '' : String(v) }))}

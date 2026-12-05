@@ -172,7 +172,7 @@ export default function BikePage() {
               </li>
             ))}
           </ol>
-        ) : <p className="flex items-center justify-center gap-2 py-6 text-sm text-mute"><Wrench size={15} /> Cuando cambies algo o lo lleves al taller, queda registrado acá.</p>}
+        ) : <p className="flex items-center justify-center gap-2 py-6 text-sm text-mute"><Wrench size={15} /> Sin services todavía</p>}
       </Card>
 
       <BikeModal bike={editBike} onClose={() => setEditBike(null)} onSave={(b) => {
@@ -215,7 +215,7 @@ function BikeModal({ bike, onClose, onSave, onDelete }: { bike: Bike | null; onC
           <Field label="Tipo"><input className="field" placeholder="Ruta, MTB, gravel…" value={b.kind} onChange={(e) => setB({ ...b, kind: e.target.value })} /></Field>
           <Field label="Peso (kg)"><input className="field" type="number" step="0.1" value={b.weightKg ?? ''} onChange={(e) => setB({ ...b, weightKg: +e.target.value || undefined })} /></Field>
         </div>
-        <Field label="Km previos" hint="Lo que ya tenía la bici antes de usar esta app"><input className="field" type="number" value={b.initialKm} onChange={(e) => setB({ ...b, initialKm: +e.target.value || 0 })} /></Field>
+        <Field label="Km previos"><input className="field" type="number" value={b.initialKm} onChange={(e) => setB({ ...b, initialKm: +e.target.value || 0 })} /></Field>
         <Field label="Ficha técnica" hint="Una línea por parte: «Frenos: Shimano MT200»">
           <textarea className="field min-h-[140px] font-mono !text-xs" value={text} onChange={(e) => setText(e.target.value)} />
         </Field>
@@ -242,7 +242,7 @@ function CompModal({ comp, odo, onClose, onSave, onDelete }: { comp: Component |
           <Field label="Categoría"><select className="field" value={c.category} onChange={(e) => setC({ ...c, category: e.target.value })}>{CATS.map((x) => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Vida útil (km)"><input className="field" type="number" value={c.lifeKm} onChange={(e) => setC({ ...c, lifeKm: +e.target.value || 0 })} /></Field>
         </div>
-        <Field label="Km de uso actuales" hint="Si ya venía usado, poné cuántos km tiene"><input className="field" type="number" value={usedNow} onChange={(e) => setC({ ...c, installedKm: Math.round(odo - (+e.target.value || 0)) })} /></Field>
+        <Field label="Km de uso actuales"><input className="field" type="number" value={usedNow} onChange={(e) => setC({ ...c, installedKm: Math.round(odo - (+e.target.value || 0)) })} /></Field>
         <Field label="Instalado el"><input className="field" type="date" value={c.installedDate} onChange={(e) => setC({ ...c, installedDate: e.target.value })} /></Field>
         <Field label="Notas"><input className="field" value={c.notes ?? ''} onChange={(e) => setC({ ...c, notes: e.target.value })} /></Field>
         <div className="mt-2 flex justify-between gap-2">

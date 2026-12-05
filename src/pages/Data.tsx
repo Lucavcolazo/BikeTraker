@@ -24,18 +24,14 @@ export default function DataPage() {
 
   return (
     <div className="grid gap-5">
-      <PageHeader eyebrow="En este navegador y, si querés, en la nube" title="Tus datos" />
+      <PageHeader title="Datos" />
 
       <CloudCard />
 
       <div className="grid gap-3 lg:grid-cols-2">
         <Card className="p-6">
-          <SectionTitle right={<HardDrive size={16} className="text-mute" />}>Dónde se guarda</SectionTitle>
-          <p className="text-sm leading-relaxed text-mute">
-            Todo se guarda primero en este navegador (IndexedDB), así la app anda rápida y sin conexión.
-            Si activás la sincronización, además queda una copia en tu Supabase; si no, conviene bajar un backup cada tanto.
-          </p>
-          <div className="mt-4 grid grid-cols-3 gap-3 text-sm">
+          <SectionTitle right={<HardDrive size={16} className="text-mute" />}>Almacenamiento</SectionTitle>
+          <div className="grid grid-cols-3 gap-3 text-sm">
             <Box l="Salidas" v={String(state.activities.length)} />
             <Box l="Ocupado" v={usage ? `${mb(usage.used)} MB` : '—'} />
             <Box l="Protegido" v={persisted == null ? '—' : persisted ? 'Sí' : 'No'} />
@@ -45,8 +41,7 @@ export default function DataPage() {
         <Card className="p-6">
           <SectionTitle right={<ShieldCheck size={16} className={since == null || since > 7 ? 'text-amber' : 'text-volt-ink'} />}>Backup</SectionTitle>
           <p className="text-sm text-mute">
-            {state.lastBackupAt ? <>Último backup: <span className="text-ink">{longDate(isoDate(state.lastBackupAt))}</span>{since! > 7 && <span className="text-amber"> · hace {since} días</span>}.</> : <span className="text-amber">Nunca hiciste un backup.</span>}
-            {' '}Es un .json con todo: salidas con recorrido, planes, bici, fotos y registros. Guardalo en iCloud Drive o donde quieras y lo restaurás acá cuando lo necesites.
+            {state.lastBackupAt ? <>Último: <span className="text-ink">{longDate(isoDate(state.lastBackupAt))}</span>{since! > 7 && <span className="text-amber"> · hace {since} días</span>}</> : 'Sin backups todavía'}
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
             <Button variant="primary" onClick={exportBackup}><Download size={16} /> Descargar backup</Button>
@@ -60,17 +55,15 @@ export default function DataPage() {
         <SectionTitle>Importar salidas</SectionTitle>
         <button onClick={() => filesRef.current?.click()} className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-line-2 py-10 text-center transition hover:border-volt/50">
           <FileUp size={26} className="text-volt-ink" />
-          <div className="font-medium">Elegí archivos o soltalos en cualquier parte de la app</div>
-          <div className="text-xs text-mute">.gpx · .fit · .tcx · .gz · .zip de la exportación completa de Strava</div>
+          <div className="font-medium">Elegí o soltá archivos</div>
+          <div className="text-xs text-mute">.gpx · .fit · .tcx · .zip de Strava</div>
         </button>
         <input ref={filesRef} type="file" multiple accept=".gpx,.fit,.tcx,.gz,.zip" className="hidden" onChange={(e) => { if (e.target.files) importFiles(e.target.files); e.target.value = '' }} />
-        <p className="mt-3 text-xs text-dim">Sólo se cargan las salidas en bici: running, caminatas y demás quedan afuera. Si volvés a subir el ZIP de Strava, las que ya estaban se actualizan sin duplicarse.</p>
       </Card>
 
       <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
         <div className="text-sm">
           <div>Borrar solo las salidas</div>
-          <div className="text-xs text-mute">Para volver a importarlas desde Strava. Planes, bici, componentes y registros quedan como están.</div>
         </div>
         <Button variant="danger" disabled={!state.activities.length} onClick={() => setConfirmActs(true)}><Trash2 size={15} /> Borrar {state.activities.length} salidas</Button>
       </Card>

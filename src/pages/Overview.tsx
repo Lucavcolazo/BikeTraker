@@ -9,6 +9,7 @@ import { Bar, Card, ChartTip, Chip, CountUp, Empty, Ring, SectionTitle, Stat, cx
 import { RouteSketch } from '../components/maps'
 import { go } from '../App'
 import MonthAndRhythm from '../components/Rhythm'
+import WeatherCard from '../components/Weather'
 
 export default function Overview() {
   const { state } = useStore()
@@ -87,6 +88,8 @@ export default function Overview() {
           </a>
         )}
       </div>
+
+      <WeatherCard activities={acts} />
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
@@ -198,7 +201,7 @@ export default function Overview() {
                 ))}
               </div>
             </div>
-          ) : <p className="py-10 text-center text-sm text-mute">Las zonas aparecen cuando cargás salidas con pulso.</p>}
+          ) : <p className="py-10 text-center text-sm text-mute">Sin datos de pulso.</p>}
         </Card>
 
         <Card className="p-5 lg:col-span-2 xl:col-span-1" delay={0.3}>
@@ -218,7 +221,7 @@ export default function Overview() {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-          ) : <p className="py-10 text-center text-sm text-mute">Con un par de salidas empezás a ver tu curva.</p>}
+          ) : <p className="py-10 text-center text-sm text-mute">Sin salidas todavía.</p>}
         </Card>
       </div>
 

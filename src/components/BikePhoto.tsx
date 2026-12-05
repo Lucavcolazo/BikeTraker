@@ -77,7 +77,6 @@ export default function BikePhoto({ bikeId, fallback, odo, components, placing, 
         <div className="flex max-w-sm flex-col items-center gap-3">
           <div className="grid h-14 w-14 place-items-center rounded-2xl bg-volt/10 text-volt-ink transition group-hover:scale-110"><Camera size={26} /></div>
           <div className="font-display text-lg font-semibold">Subí la foto de tu bici</div>
-          <p className="text-sm text-mute">Ideal: foto de costado, recortada sin fondo (en el iPhone mantené apretada la bici en Fotos → <b className="text-ink">Copiar</b> o <b className="text-ink">Compartir</b>). Si subís varias desde distintos ángulos, la podés girar arrastrando.</p>
         </div>
         <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
       </button>
