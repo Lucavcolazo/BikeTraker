@@ -1,0 +1,87 @@
+@import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css';
+
+@theme {
+  --color-bg: #000000;
+  --color-panel: #0c0c0e;
+  --color-panel-2: #141417;
+  --color-panel-3: #1c1c21;
+  --color-line: rgb(255 255 255 / 0.07);
+  --color-line-2: rgb(255 255 255 / 0.12);
+  --color-ink: #f2f3f5;
+  --color-mute: #8d8f98;
+  --color-dim: #5c5e68;
+  --color-volt: #e6dfcf;
+  --color-volt-dim: #7d786c;
+  /* versión un poco más clara del azul para textos sobre negro */
+  --color-volt-ink: #e6dfcf;
+  --color-hr: #ff5d4a;
+  --color-sky: #5cc8ff;
+  --color-amber: #ffb547;
+  --color-violet: #a78bfa;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', ui-sans-serif, sans-serif;
+  --radius-xl: 14px;
+  --radius-2xl: 20px;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  min-height: 100dvh;
+  background:
+    radial-gradient(900px 500px at 85% -10%, rgb(230 223 207 / 0.10), transparent 60%),
+    radial-gradient(700px 400px at -10% 110%, rgb(230 223 207 / 0.05), transparent 60%),
+    var(--color-bg);
+  background-attachment: fixed;
+}
+
+.tnum { font-variant-numeric: tabular-nums; }
+.font-display { letter-spacing: -0.02em; }
+
+::selection { background: rgb(230 223 207 / 0.45); }
+
+/* Scrollbars */
+* { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.12) transparent; }
+
+/* Inputs */
+.field {
+  width: 100%;
+  background: var(--color-panel-2);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--color-ink);
+  outline: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+.field:focus { border-color: rgb(230 223 207 / 0.8); background: var(--color-panel-3); }
+.field::placeholder { color: var(--color-dim); }
+select.field { appearance: none; background-image: linear-gradient(45deg, transparent 50%, #8d8f98 50%), linear-gradient(135deg, #8d8f98 50%, transparent 50%); background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 2rem; }
+input[type='number'].field::-webkit-inner-spin-button { opacity: 0.3; }
+
+/* Leaflet dark tweaks: tiles OSM invertidos a modo oscuro */
+.rv-tiles { filter: invert(1) hue-rotate(185deg) brightness(0.78) contrast(0.95) saturate(0.35); }
+.leaflet-container { background: #08080a; font-family: var(--font-sans); }
+.leaflet-control-attribution { background: rgb(0 0 0 / 0.7) !important; color: #5c5e68 !important; font-size: 10px; }
+.leaflet-control-attribution a { color: #8d8f98 !important; }
+.leaflet-bar a { background: #141417 !important; color: #f2f3f5 !important; border-color: rgb(255 255 255 / 0.08) !important; }
+.leaflet-tooltip.rv-tip { background: #141417; color: #f2f3f5; border: 1px solid rgb(255 255 255 / 0.12); border-radius: 8px; box-shadow: none; font-size: 12px; }
+.leaflet-tooltip.rv-tip::before { display: none; }
+
+/* Recharts */
+.recharts-cartesian-grid line { stroke: rgb(255 255 255 / 0.05); }
+.recharts-text { fill: #6e7079; font-size: 11px; }
+.recharts-tooltip-cursor { fill: rgb(255 255 255 / 0.03); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+@keyframes fadeIn { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
