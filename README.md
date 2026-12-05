@@ -28,3 +28,15 @@ npm run dev   # http://localhost:5178
 
 ## Deploy
 Cada push a `main` publica en GitHub Pages con `.github/workflows/pages.yml`.
+
+## Strava automático y aviso de clima
+
+1. **Tablas**: correr `supabase/biketraker-2.sql` en el SQL Editor (tablas aparte, sólo las usa la función).
+2. **App de Strava**: <https://www.strava.com/settings/api> → *Authorization Callback Domain* = `lucavcolazo.github.io`.
+   El Client ID va como variable `STRAVA_CLIENT_ID` del repo; el Client Secret **sólo** como secret de Supabase.
+3. **Función**: Supabase → Edge Functions → *Deploy a new function* → nombre `biketraker`, pegar
+   `supabase/functions/biketraker/index.ts`, y desactivar *Verify JWT*.
+4. **Secrets** de la función: `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
+5. **Aviso**: el workflow `morning.yml` llama a la función cada hora; avisa a quien eligió esa hora.
+   En iPhone hay que instalar la app (Compartir → Agregar a inicio) para poder activar las notificaciones.
+   GitHub pausa los cron tras 60 días sin actividad en el repo: se reactiva desde la pestaña Actions.

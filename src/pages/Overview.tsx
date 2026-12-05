@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
+import { motion } from 'motion/react'
 import { Bar as RBar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Area, AreaChart, ReferenceLine } from 'recharts'
 import { ArrowUpRight, Clock, Flame, Mountain, Route, Upload, Zap, Wrench, CalendarClock } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { plannedByDate, plannedWeekKm } from '../lib/plan'
-import { ridesOnly, actsInRange, activityZones, bikeOdometer, componentWear, formLabel, kmByDay, loadSeries, totals, weeklyKm, wearColor, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
+import { ridesOnly, actsInRange, activityZones, bikeOdometer, componentWear, formLabel, kmByDay, loadSeries, totals, weeklyKm, wearColor, weekStreak, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
 import { addDays, dur, isoDate, km, longDate, parseISODate, relDays, shortDate, today, weekStart, dow, timeOf } from '../lib/format'
 import { Bar, Card, ChartTip, Chip, CountUp, Empty, Ring, SectionTitle, Stat, cx } from '../components/ui'
 import { RouteSketch } from '../components/maps'
@@ -111,7 +112,7 @@ export default function Overview() {
             </div>
           </div>
         </Card>
-        <Card className="p-5" delay={0.05}><Stat label={`Km en ${monthName}`} value={month.km} decimals={1} unit="km" sub={`${month.rides} salidas`} icon={<CalendarClock size={13} />} /></Card>
+        <StreakCard />
         <Card className="p-5" delay={0.1}><Stat label="Desnivel semana" value={week.elev} unit="m" sub={`Total: ${km(all.elev, 0)} m`} icon={<Mountain size={13} />} /></Card>
         <Card className="col-span-2 p-5 md:col-span-1" delay={0.15}>
           <Stat label="Forma" value={form?.tsb ?? 0} decimals={0} sub={form ? formLabel(form.tsb).label : 'Sin datos todavía'} accent={form ? undefined : undefined} icon={<Zap size={13} />} />
@@ -305,5 +306,22 @@ export function SeasonGrid() {
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] ring-1 ring-inset ring-hr/50" />Pendiente</span>
       </div>
     </div>
+  )
+}
+
+function StreakCard() {
+  const { state } = useStore()
+  const st = useMemo(() => weekStreak(state.activities, 10), [state.activities])
+  return (
+    <Card className="p-5" delay={0.05}>
+      <Stat label="Racha" value={st.current} unit={st.current === 1 ? 'semana' : 'semanas'} icon={<Flame size={13} />}
+        sub={st.atRisk ? <span className="text-amber">Falta salir esta semana</span> : st.best > st.current ? `Récord: ${st.best}` : st.current ? 'Tu récord' : 'Sin racha'} />
+      <div className="mt-3 flex gap-1" aria-hidden>
+        {st.weeks.map((w, i) => (
+          <motion.span key={w.start} initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ delay: 0.2 + i * 0.03 }}
+            title={w.start} className={cx('h-2.5 flex-1 rounded-[3px]', w.rode ? 'bg-volt' : w.current ? 'border border-dashed border-volt/50' : 'bg-white/[0.06]')} />
+        ))}
+      </div>
+    </Card>
   )
 }

@@ -1,0 +1,18 @@
+name: Aviso de clima
+
+# Cada hora: la función avisa sólo a quien eligió esta hora y todavía no recibió el aviso de hoy.
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  morning:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Disparar aviso
+        run: |
+          curl -fsS -X POST "${{ vars.SUPABASE_URL }}/functions/v1/biketraker" \
+            -H "Content-Type: application/json" \
+            -H "apikey: ${{ vars.SUPABASE_KEY }}" \
+            -d '{"action":"morning"}'

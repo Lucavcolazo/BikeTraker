@@ -242,3 +242,19 @@ export function wearColor(pct: number) {
   if (pct >= 0.6) return '#ffd84a'
   return '#e6dfcf'
 }
+
+/** Racha semanal como Strava: semanas seguidas con al menos una salida.
+ *  Si esta semana todavía no saliste, la racha sigue viva desde la semana pasada (atRisk). */
+export function weekStreak(acts: Activity[], nWeeks = 12) {
+  const rode = new Set(ridesOnly(acts).map((a) => weekStart(isoDate(a.start))))
+  const cur = weekStart(today())
+  const atRisk = !rode.has(cur) && rode.has(addDays(cur, -7))
+  let w = rode.has(cur) ? cur : addDays(cur, -7)
+  let current = 0
+  while (rode.has(w)) { current++; w = addDays(w, -7) }
+  let best = 0, run = 0
+  const first = [...rode].sort()[0]
+  if (first) for (let x = first; x <= cur; x = addDays(x, 7)) { run = rode.has(x) ? run + 1 : 0; best = Math.max(best, run) }
+  const weeks = Array.from({ length: nWeeks }, (_, i) => { const s = addDays(cur, -7 * (nWeeks - 1 - i)); return { start: s, rode: rode.has(s), current: s === cur } })
+  return { current, best, atRisk, weeks }
+}

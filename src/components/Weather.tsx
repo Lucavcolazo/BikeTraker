@@ -58,7 +58,7 @@ const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO']
 
 // --------------------------------------------------------------- datos
 /** dónde arrancan normalmente las salidas (mediana), redondeado a ~1 km */
-function homeOf(acts: Activity[]): [number, number] {
+export function homeOf(acts: Activity[]): [number, number] {
   const starts = acts.slice(0, 30).map((a) => a.poly[0]).filter(Boolean)
   if (starts.length < 3) return FALLBACK
   const med = (v: number[]) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)]

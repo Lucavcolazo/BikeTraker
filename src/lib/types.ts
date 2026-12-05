@@ -19,7 +19,8 @@ export interface Activity {
   /** ISO start datetime */
   start: string
   sport: string
-  source: 'gpx' | 'tcx' | 'fit' | 'manual'
+  source: 'gpx' | 'tcx' | 'fit' | 'manual' | 'strava'
+  stravaId?: number
   distanceKm: number
   movingSec: number
   elapsedSec: number
@@ -152,4 +153,6 @@ export interface AppState {
   lastBackupAt?: string
   /** sensación de la semana (1–5), clave = lunes de la semana */
   weekFeel?: Record<string, number>
+  /** epoch (s) de la última salida traída de Strava: la próxima sync pide lo posterior */
+  stravaAfter?: number
 }

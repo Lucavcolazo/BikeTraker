@@ -100,7 +100,7 @@ export default function App() {
       </aside>
 
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-[1000] flex items-center justify-between border-b border-line bg-bg/85 px-4 py-3 backdrop-blur-xl lg:hidden">
+      <header className="sticky top-0 z-[1000] flex items-center justify-between border-b border-line bg-bg/85 px-4 pb-3 pt-[max(env(safe-area-inset-top),12px)] backdrop-blur-xl lg:hidden">
         <a href="#/" className="flex items-center gap-2"><Logo /><span className="font-display font-semibold">BikeTraker</span></a>
         <div className="flex items-center gap-3">
         <CloudBadge iconOnly />

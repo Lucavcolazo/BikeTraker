@@ -21,6 +21,7 @@ interface Meta {
   calories?: number
   avgHr?: number
   maxHr?: number
+  startMs?: number
 }
 
 /** Rellena huecos de distancia (puntos sólo con pulso, etc.) en vez de descartarla.
@@ -173,7 +174,7 @@ function build(base: { pts: TrackPoint[]; meta: Meta; calories?: number; elev?: 
   if (tot.maxSpeedMs) s.maxSpeed = tot.maxSpeedMs * 3.6
   if (tot.avgHr && !s.avgHr) s.avgHr = Math.round(tot.avgHr)
   if (tot.maxHr && !s.maxHr) s.maxHr = Math.round(tot.maxHr)
-  const startMs = pts.find((p) => p.t)?.t ?? Date.now()
+  const startMs = pts.find((p) => p.t)?.t ?? tot.startMs ?? Date.now()
   const gps = pts.filter((p) => p.lat !== undefined && p.lon !== undefined).map((p) => [+p.lat!.toFixed(5), +p.lon!.toFixed(5)] as [number, number])
   const activity: Activity = {
     id: uid(),
@@ -273,4 +274,33 @@ function parseZip(bytes: Uint8Array): Parsed[] {
 export async function parseFile(file: File): Promise<Parsed[]> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   return parseBytes(file.name, bytes)
+}
+
+/** Salida de la API de Strava (resumen + streams) → misma forma que un archivo importado */
+export function fromStrava(a: any): Parsed {
+  const st = a.streams ?? {}
+  const t0 = Date.parse(a.start_date)
+  const time: number[] = st.time?.data ?? []
+  const ll: [number, number][] | undefined = st.latlng?.data
+  const pts: TrackPoint[] = time.map((sec, i) => {
+    const p: TrackPoint = { t: t0 + sec * 1000 }
+    if (ll?.[i]) { p.lat = ll[i][0]; p.lon = ll[i][1] }
+    const v = (k: string) => st[k]?.data?.[i] as number | undefined
+    if (v('distance') !== undefined) p.d = v('distance')
+    if (v('altitude') !== undefined) p.ele = v('altitude')
+    if (v('heartrate')) p.hr = v('heartrate')
+    if (v('cadence') !== undefined) p.cad = v('cadence')
+    if (v('watts') !== undefined) p.pow = v('watts')
+    if (v('velocity_smooth') !== undefined) p.spd = v('velocity_smooth')
+    return p
+  })
+  const meta: Meta = {
+    name: a.name, sport: a.sport_type, startMs: t0,
+    distM: a.distance, movingSec: a.moving_time, elapsedSec: a.elapsed_time, maxSpeedMs: a.max_speed,
+    elev: a.total_elevation_gain, avgHr: a.average_heartrate, maxHr: a.max_heartrate,
+    calories: a.kilojoules ? Math.round(a.kilojoules / 4.184 / 0.24) : undefined,
+  }
+  const r = build({ pts, meta }, 'strava', `strava-${a.id}`, meta)
+  r.activity.stravaId = a.id
+  return r
 }

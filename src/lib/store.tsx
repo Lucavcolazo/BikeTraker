@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { get, set as idbSet, del, keys } from 'idb-keyval'
 import * as cloud from './cloud'
 import type { Activity, AppState, Bike, Component, TrackPoint } from './types'
-import { parseFile } from './parse'
+import { fromStrava, parseFile, type Parsed } from './parse'
+import { STRAVA_CLIENT_ID, fn, stravaAuthorizeUrl, takeStravaCode } from './strava'
 import { isRide } from './metrics'
 import { defaultPlans } from './plan'
 import { isoDate, today, uid } from './format'
@@ -88,6 +89,8 @@ export const initialState = (): AppState => ({
 
 interface Toast { id: string; text: string; tone: 'ok' | 'err' | 'info' }
 
+export interface StravaStatus { configured: boolean; connected: boolean; athlete?: string; phase: 'idle' | 'syncing' | 'error'; lastSync?: string; error?: string }
+
 export interface CloudStatus {
   enabled: boolean
   email?: string
@@ -103,6 +106,10 @@ interface Ctx {
   ready: boolean
   update: (fn: (s: AppState) => AppState) => void
   importFiles: (files: File[] | FileList) => Promise<void>
+  strava: StravaStatus
+  stravaSync: (manual?: boolean) => Promise<void>
+  stravaConnect: () => void
+  stravaDisconnect: () => Promise<void>
   importing: boolean
   addManual: (a: Omit<Activity, 'id' | 'poly' | 'hasTrack' | 'source'>) => void
   deleteActivity: (id: string) => Promise<void>
@@ -401,57 +408,131 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const update = useCallback((fn: (s: AppState) => AppState) => setState(fn), [])
 
-  const importFiles = useCallback(async (list: File[] | FileList) => {
-    const files = Array.from(list)
-    if (!files.length) return
-    setImporting(true)
+  /** suma salidas parseadas (archivos o Strava): sólo bici, actualiza las ya importadas, salta duplicadas */
+  const ingest = useCallback(async (parsed: Parsed[]) => {
     let added = 0, dup = 0, notBike = 0
-    const errors: string[] = []
     const fresh: Activity[] = []
     const updated: Activity[] = []
-    // snapshot for dedup
     const existing = stateRef.current.activities
-    for (const f of files) {
-      try {
-        const parsed = await parseFile(f)
-        for (const { activity, points } of parsed) {
-          // la app es sólo para la bici: running, caminatas, etc. no se cargan
-          if (!isRide(activity)) { notBike++; continue }
-          const t = Date.parse(activity.start)
-          // mismo archivo ya importado: actualizo los datos (p. ej. tras una corrección del importador)
-          // conservando lo que cargaste a mano (bici, esfuerzo, notas, zonas)
-          const same = existing.find((a) => a.fileName && a.fileName === activity.fileName && Math.abs(Date.parse(a.start) - t) < 120000)
-          if (same) {
-            const keepName = !/^Salida (matutina|de la tarde|nocturna)$/.test(same.name) && !activity.name
-            await cloud.putBlob(trkKey(same.id), points)
-            updated.push({ ...same, ...activity, id: same.id, name: keepName ? same.name : activity.name,
-              bikeId: same.bikeId, feel: same.feel, notes: same.notes, zoneMin: same.zoneMin, activeKcal: same.activeKcal, tempC: same.tempC })
-            continue
-          }
-          const isDup = [...existing, ...fresh].some(
-            (a) => Math.abs(Date.parse(a.start) - t) < 120000 && Math.abs(a.distanceKm - activity.distanceKm) < 0.5,
-          )
-          if (isDup) { dup++; continue }
-          await cloud.putBlob(trkKey(activity.id), points)
-          fresh.push(activity)
-          added++
-        }
-      } catch (e) {
-        errors.push(`${f.name}: ${(e as Error).message}`)
+    for (const { activity, points } of parsed) {
+      // la app es sólo para la bici: running, caminatas, etc. no se cargan
+      if (!isRide(activity)) { notBike++; continue }
+      const t = Date.parse(activity.start)
+      // mismo archivo ya importado: actualizo los datos conservando lo que cargaste a mano
+      const same = existing.find((a) => a.fileName && a.fileName === activity.fileName && Math.abs(Date.parse(a.start) - t) < 120000)
+      if (same) {
+        const keepName = !/^Salida (matutina|de la tarde|nocturna)$/.test(same.name) && !activity.name
+        await cloud.putBlob(trkKey(same.id), points)
+        updated.push({ ...same, ...activity, id: same.id, name: keepName ? same.name : activity.name,
+          bikeId: same.bikeId, feel: same.feel, notes: same.notes, zoneMin: same.zoneMin, activeKcal: same.activeKcal, tempC: same.tempC })
+        continue
       }
+      const isDup = [...existing, ...fresh].some(
+        (a) => Math.abs(Date.parse(a.start) - t) < 120000 && Math.abs(a.distanceKm - activity.distanceKm) < 0.5,
+      )
+      if (isDup) { dup++; continue }
+      await cloud.putBlob(trkKey(activity.id), points)
+      fresh.push(activity)
+      added++
     }
     if (fresh.length || updated.length) {
       const upd = new Map(updated.map((a) => [a.id, a]))
       setState((s) => ({ ...s, activities: [...s.activities.map((a) => upd.get(a.id) ?? a), ...fresh].sort((a, b) => b.start.localeCompare(a.start)) }))
     }
+    return { added, dup, notBike, fixed: updated.length }
+  }, [])
+
+  const importFiles = useCallback(async (list: File[] | FileList) => {
+    const files = Array.from(list)
+    if (!files.length) return
+    setImporting(true)
+    const errors: string[] = []
+    const all: Parsed[] = []
+    for (const f of files) {
+      try { all.push(...(await parseFile(f))) } catch (e) { errors.push(`${f.name}: ${(e as Error).message}`) }
+    }
+    const { added, dup, notBike, fixed } = await ingest(all)
     setImporting(false)
-    const fixed = updated.length
     const skip = notBike ? `${notBike} que no eran en bici quedaron afuera` : ''
     if (added || fixed) toast([added && `${added} ${added === 1 ? 'salida importada' : 'salidas importadas'}`, fixed && `${fixed} actualizadas`, dup && `${dup} sin cambios`, skip].filter(Boolean).join(' · '))
     else if (dup) toast(`Esas salidas ya estaban cargadas`, 'info')
     else if (notBike) toast(`No había salidas en bici: ${skip}`, 'info')
     errors.slice(0, 3).forEach((e) => toast(e, 'err'))
+  }, [toast, ingest])
+
+  // ------------------------------------------------------------- Strava
+  const [strava, setStrava] = useState<StravaStatus>({ configured: !!STRAVA_CLIENT_ID && cloud.cloudEnabled, connected: false, phase: 'idle' })
+  const stravaBusy = useRef(false)
+
+  const stravaSync = useCallback(async (manual = false) => {
+    if (stravaBusy.current) return
+    stravaBusy.current = true
+    setStrava((s) => ({ ...s, phase: 'syncing', error: undefined }))
+    try {
+      const acts = stateRef.current.activities
+      // primera vez: desde la última salida que ya tenías (lo viejo vino por el export)
+      const lastLocal = acts.length ? Math.floor(Date.parse(acts[0].start) / 1000) - 6 * 3600 : 0
+      let after = stateRef.current.stravaAfter ?? lastLocal
+      let total = { added: 0, fixed: 0, dup: 0 }
+      for (let round = 0; round < 5; round++) {
+        const r = await fn<{ activities: any[]; more: boolean }>('strava-activities', { after, limit: 12 })
+        const parsed: Parsed[] = []
+        for (const a of r.activities) { try { parsed.push(fromStrava(a)) } catch { /* sin datos */ } }
+        const res = await ingest(parsed)
+        total = { added: total.added + res.added, fixed: total.fixed + res.fixed, dup: total.dup + res.dup }
+        const newest = r.activities.reduce((m, a) => Math.max(m, Math.floor(Date.parse(a.start_date) / 1000)), after)
+        if (newest > after) { after = newest; setState((s) => ({ ...s, stravaAfter: newest })) }
+        if (!r.more) break
+      }
+      const at = new Date().toISOString()
+      localStorage.setItem('biketraker-strava-at', at)
+      setStrava((s) => ({ ...s, phase: 'idle', lastSync: at }))
+      if (total.added) toast(`Strava: ${total.added} ${total.added === 1 ? 'salida nueva' : 'salidas nuevas'}`)
+      else if (manual) toast('Strava: no hay salidas nuevas', 'info')
+    } catch (e) {
+      const msg = (e as Error).message
+      setStrava((s) => ({ ...s, phase: 'error', error: msg, connected: /no está conectado/.test(msg) ? false : s.connected }))
+      if (manual) toast(msg, 'err')
+    } finally {
+      stravaBusy.current = false
+    }
+  }, [ingest, toast])
+
+  const stravaConnect = useCallback(() => { window.location.href = stravaAuthorizeUrl() }, [])
+  const stravaDisconnect = useCallback(async () => {
+    await fn('strava-disconnect').catch(() => {})
+    setStrava((s) => ({ ...s, connected: false, athlete: undefined }))
+    setState((s) => ({ ...s, stravaAfter: undefined }))
+    toast('Strava desconectado', 'info')
   }, [toast])
+
+  // al entrar: canjear el código si volvemos de Strava, ver estado y sincronizar (cada 15 min como mucho)
+  useEffect(() => {
+    if (!ready || auth !== 'in' || !strava.configured) return
+    let alive = true
+    ;(async () => {
+      const { code, denied } = takeStravaCode()
+      try {
+        if (denied) toast('Strava: no se dio permiso', 'err')
+        if (code) {
+          const r = await fn<{ athlete: string }>('strava-exchange', { code })
+          if (!alive) return
+          setStrava((s) => ({ ...s, connected: true, athlete: r.athlete }))
+          toast(`Strava conectado${r.athlete ? ` · ${r.athlete}` : ''}`)
+          return stravaSync(true)
+        }
+        const st = await fn<{ connected: boolean; athlete: string | null }>('strava-status')
+        if (!alive) return
+        const last = localStorage.getItem('biketraker-strava-at') ?? undefined
+        setStrava((s) => ({ ...s, connected: st.connected, athlete: st.athlete ?? undefined, lastSync: last }))
+        if (st.connected && (!last || Date.now() - Date.parse(last) > 15 * 60000)) stravaSync()
+      } catch (e) {
+        if (alive) setStrava((s) => ({ ...s, phase: 'error', error: (e as Error).message }))
+      }
+    })()
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, auth, strava.configured])
 
   const addManual: Ctx['addManual'] = useCallback((a) => {
     const act: Activity = { ...a, id: uid(), poly: [], hasTrack: false, source: 'manual' }
@@ -513,8 +594,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [toast])
 
   const value = useMemo(
-    () => ({ state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast, cloud: cloudSt, auth, cloudSignIn, cloudSignOut, syncNow, resolveConflict }),
-    [state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast, cloudSt, auth, cloudSignIn, cloudSignOut, syncNow, resolveConflict],
+    () => ({ state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast, cloud: cloudSt, auth, cloudSignIn, cloudSignOut, syncNow, resolveConflict, strava, stravaSync, stravaConnect, stravaDisconnect }),
+    [state, ready, update, importFiles, importing, addManual, deleteActivity, getTrack, exportBackup, restoreBackup, resetAll, clearActivities, toasts, toast, cloudSt, auth, cloudSignIn, cloudSignOut, syncNow, resolveConflict, strava, stravaSync, stravaConnect, stravaDisconnect],
   )
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
 }
