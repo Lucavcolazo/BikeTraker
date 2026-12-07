@@ -155,8 +155,9 @@ export default function Activities() {
                     <motion.button key={a.id} onClick={() => go(`salidas/${a.id}`)}
                       initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(gi * 0.05 + i * 0.03, 0.5) }}
                       className="group flex items-center gap-4 rounded-2xl border border-line bg-panel/80 p-3 text-left transition hover:border-line-2 hover:bg-panel-2">
-                      <div className="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-white/[0.03]">
-                        {a.poly.length > 1 ? <RouteSketch poly={a.poly} className="h-14 w-14" animateDraw={false} /> : <HeartPulse size={22} className="text-dim" />}
+                      <div className="relative grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/[0.03]">
+                        {a.photos?.length ? <img src={a.photos[0]} alt="" loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" />
+                        : a.poly.length > 1 ? <RouteSketch poly={a.poly} className="h-14 w-14" animateDraw={false} /> : <HeartPulse size={22} className="text-dim" />}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">

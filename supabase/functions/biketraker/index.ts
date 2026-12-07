@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
       case 'strava-status': return json(await stravaStatus(user.id))
       case 'strava-exchange': return json(await stravaExchange(user.id, body.code))
       case 'strava-activities': return json(await stravaActivities(user.id, body.after, body.limit))
+      case 'strava-photos': return json(await stravaPhotos(user.id))
       case 'strava-disconnect': await admin.from('biketraker_strava').delete().eq('user_id', user.id); return json({ ok: true })
       case 'push-subscribe': return json(await pushSubscribe(user.id, body))
       case 'push-unsubscribe': await admin.from('biketraker_push').delete().eq('endpoint', body.endpoint).eq('user_id', user.id); return json({ ok: true })
@@ -117,9 +118,36 @@ async function stravaActivities(userId: string, after?: number, limit = 12) {
       total_elevation_gain: a.total_elevation_gain, average_heartrate: a.average_heartrate, max_heartrate: a.max_heartrate,
       max_speed: a.max_speed, average_cadence: a.average_cadence, average_watts: a.average_watts, kilojoules: a.kilojoules,
       streams,
+      photos: a.total_photo_count ? await photosOf(a.id, h) : [],
     })
   }
   return { activities: out, more: rides.length > batch.length }
+}
+
+/** urls de las fotos de una salida (las sirve el CDN de Strava, se pueden mostrar directo) */
+async function photosOf(id: number, h: Record<string, string>): Promise<string[]> {
+  const r = await fetch(`https://www.strava.com/api/v3/activities/${id}/photos?size=1600&photo_sources=true`, { headers: h })
+  if (!r.ok) return []
+  const list = (await r.json()) as any[]
+  return list.map((p) => (p.urls ? (Object.values(p.urls)[0] as string) : null)).filter((u): u is string => !!u && u.startsWith('https://'))
+}
+
+/** una sola vez: fotos de todo el historial (sólo pide las salidas que tienen alguna) */
+async function stravaPhotos(userId: string) {
+  const tok = await accessToken(userId)
+  const h = { Authorization: `Bearer ${tok}` }
+  const withPhotos: any[] = []
+  for (let page = 1; page <= 5; page++) {
+    const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?per_page=200&page=${page}`, { headers: h })
+    if (r.status === 429) throw new Error('Strava pidió esperar un rato (límite de pedidos)')
+    if (!r.ok) throw new Error(`Strava: ${r.status}`)
+    const list = (await r.json()) as any[]
+    withPhotos.push(...list.filter((a) => a.total_photo_count > 0 && RIDE_TYPES.has(a.sport_type ?? a.type)))
+    if (list.length < 200) break
+  }
+  const out = []
+  for (const a of withPhotos.slice(0, 60)) out.push({ id: a.id, start_date: a.start_date, photos: await photosOf(a.id, h) })
+  return { activities: out }
 }
 
 // ------------------------------------------------------------------ Push

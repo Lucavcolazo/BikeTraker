@@ -302,5 +302,6 @@ export function fromStrava(a: any): Parsed {
   }
   const r = build({ pts, meta }, 'strava', `strava-${a.id}`, meta)
   r.activity.stravaId = a.id
+  if (a.photos?.length) r.activity.photos = a.photos
   return r
 }

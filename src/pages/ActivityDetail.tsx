@@ -9,6 +9,7 @@ import { dur, isoDate, km, longDate, timeOf } from '../lib/format'
 import { Bar, Button, Card, ChartTip, Chip, Modal, SectionTitle, Segmented } from '../components/ui'
 import { RouteMap, legendGradient, type ColorBy } from '../components/maps'
 import ActivityForm from '../components/ActivityForm'
+import Photos from '../components/Photos'
 import { go } from '../App'
 
 export default function ActivityDetail({ id }: { id: string }) {
@@ -91,7 +92,7 @@ export default function ActivityDetail({ id }: { id: string }) {
           <h1 className="font-display text-3xl font-semibold md:text-[40px] md:leading-[1.05]">{a.name}</h1>
           <div className="mt-2 flex flex-wrap gap-2">
             <Chip>{a.sport}</Chip>
-            <Chip>{a.source === 'manual' ? 'Carga manual' : `Archivo .${a.source}`}</Chip>
+            <Chip>{a.source === 'manual' ? 'Carga manual' : a.source === 'strava' ? 'Strava' : `Archivo .${a.source}`}</Chip>
             {a.feel && <Chip color={a.feel <= 3 ? '#5cc8ff' : a.feel <= 6 ? '#e6dfcf' : a.feel <= 8 ? '#ffb547' : '#ff5d4a'}>Esfuerzo {a.feel}/10</Chip>}
           </div>
         </div>
@@ -138,6 +139,8 @@ export default function ActivityDetail({ id }: { id: string }) {
           {a.notes && <p className="col-span-2 border-t border-line pt-4 text-sm text-mute">“{a.notes}”</p>}
         </Card>
       </div>
+
+      {!!a.photos?.length && <Photos photos={a.photos} />}
 
       {series.length > 0 && (
         <div className="grid gap-3 lg:grid-cols-2">

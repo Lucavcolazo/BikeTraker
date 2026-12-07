@@ -427,10 +427,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           bikeId: same.bikeId, feel: same.feel, notes: same.notes, zoneMin: same.zoneMin, activeKcal: same.activeKcal, tempC: same.tempC })
         continue
       }
-      const isDup = [...existing, ...fresh].some(
+      const match = [...existing, ...fresh].find(
         (a) => Math.abs(Date.parse(a.start) - t) < 120000 && Math.abs(a.distanceKm - activity.distanceKm) < 0.5,
       )
-      if (isDup) { dup++; continue }
+      if (match) {
+        dup++
+        // la misma salida ya estaba (p. ej. del export): sólo le sumo las fotos de Strava
+        if (activity.photos?.length && !match.photos?.length && existing.includes(match)) updated.push({ ...match, photos: activity.photos, stravaId: activity.stravaId })
+        continue
+      }
       await cloud.putBlob(trkKey(activity.id), points)
       fresh.push(activity)
       added++
@@ -484,6 +489,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (newest > after) { after = newest; setState((s) => ({ ...s, stravaAfter: newest })) }
         if (!r.more) break
       }
+      // una sola vez: fotos de las salidas que ya tenías
+      if (!stateRef.current.stravaPhotosAt) try {
+        const r = await fn<{ activities: { id: number; start_date: string; photos: string[] }[] }>('strava-photos')
+        const byId = new Map(r.activities.map((x) => [x.id, x]))
+        const patch = new Map<string, { photos: string[]; stravaId: number }>()
+        for (const a of stateRef.current.activities) {
+          if (a.photos?.length) continue
+          const hit = (a.stravaId && byId.get(a.stravaId)) || r.activities.find((x) => Math.abs(Date.parse(x.start_date) - Date.parse(a.start)) < 120000)
+          if (hit?.photos.length) patch.set(a.id, { photos: hit.photos, stravaId: hit.id })
+        }
+        const n = patch.size
+        setState((s) => ({ ...s, stravaPhotosAt: new Date().toISOString(), activities: s.activities.map((a) => (patch.has(a.id) ? { ...a, ...patch.get(a.id)! } : a)) }))
+        if (n || manual) toast(n ? `Strava: fotos agregadas a ${n} ${n === 1 ? 'salida' : 'salidas'}` : 'Strava: no hay fotos en tus salidas', 'info')
+      } catch { /* función vieja sin fotos: se reintenta la próxima vez */ }
       const at = new Date().toISOString()
       localStorage.setItem('biketraker-strava-at', at)
       setStrava((s) => ({ ...s, phase: 'idle', lastSync: at }))

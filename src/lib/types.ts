@@ -21,6 +21,8 @@ export interface Activity {
   sport: string
   source: 'gpx' | 'tcx' | 'fit' | 'manual' | 'strava'
   stravaId?: number
+  /** fotos de Strava (urls del CDN) */
+  photos?: string[]
   distanceKm: number
   movingSec: number
   elapsedSec: number
@@ -155,4 +157,6 @@ export interface AppState {
   weekFeel?: Record<string, number>
   /** epoch (s) de la última salida traída de Strava: la próxima sync pide lo posterior */
   stravaAfter?: number
+  /** ya se trajeron las fotos del historial */
+  stravaPhotosAt?: string
 }
