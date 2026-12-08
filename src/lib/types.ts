@@ -159,4 +159,5 @@ export interface AppState {
   stravaAfter?: number
   /** ya se trajeron las fotos del historial */
   stravaPhotosAt?: string
+  stravaPhotosV?: number
 }

@@ -8,6 +8,9 @@ import { isRide } from './metrics'
 import { defaultPlans } from './plan'
 import { isoDate, today, uid } from './format'
 
+/** versión de la carga de fotos de Strava (2 = sin videos) */
+const PHOTOS_V = 2
+
 const KEY = 'ruta-state-v1'
 const trkKey = (id: string) => `trk:${id}`
 
@@ -490,17 +493,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!r.more) break
       }
       // una sola vez: fotos de las salidas que ya tenías
-      if (!stateRef.current.stravaPhotosAt) try {
-        const r = await fn<{ activities: { id: number; start_date: string; photos: string[] }[] }>('strava-photos')
+      if (stateRef.current.stravaPhotosV !== PHOTOS_V) try {
+        const r = await fn<{ v?: number; activities: { id: number; start_date: string; photos: string[] }[] }>('strava-photos')
+        if (r.v !== PHOTOS_V) throw new Error('función vieja')
         const byId = new Map(r.activities.map((x) => [x.id, x]))
-        const patch = new Map<string, { photos: string[]; stravaId: number }>()
+        // reemplaza las fotos de cada salida encontrada (así también se van los videos que habían entrado antes)
+        const patch = new Map<string, { photos?: string[]; stravaId: number }>()
         for (const a of stateRef.current.activities) {
-          if (a.photos?.length) continue
           const hit = (a.stravaId && byId.get(a.stravaId)) || r.activities.find((x) => Math.abs(Date.parse(x.start_date) - Date.parse(a.start)) < 120000)
-          if (hit?.photos.length) patch.set(a.id, { photos: hit.photos, stravaId: hit.id })
+          if (hit) patch.set(a.id, { photos: hit.photos.length ? hit.photos : undefined, stravaId: hit.id })
         }
-        const n = patch.size
-        setState((s) => ({ ...s, stravaPhotosAt: new Date().toISOString(), activities: s.activities.map((a) => (patch.has(a.id) ? { ...a, ...patch.get(a.id)! } : a)) }))
+        const n = [...patch.values()].filter((p) => p.photos).length
+        setState((s) => ({ ...s, stravaPhotosAt: new Date().toISOString(), stravaPhotosV: PHOTOS_V, activities: s.activities.map((a) => (patch.has(a.id) ? { ...a, ...patch.get(a.id)! } : a)) }))
         if (n || manual) toast(n ? `Strava: fotos agregadas a ${n} ${n === 1 ? 'salida' : 'salidas'}` : 'Strava: no hay fotos en tus salidas', 'info')
       } catch { /* función vieja sin fotos: se reintenta la próxima vez */ }
       const at = new Date().toISOString()

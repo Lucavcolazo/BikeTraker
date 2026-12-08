@@ -4,9 +4,9 @@ import { ArrowLeft, Pencil, Trash2, Target } from 'lucide-react'
 import type { TrackPoint } from '../lib/types'
 import { useStore } from '../lib/store'
 import { plannedByDate } from '../lib/plan'
-import { activityZones, downsample, trimp, ZONE_COLORS, ZONE_NAMES, zoneBounds } from '../lib/metrics'
+import { activityZones, downsample, ZONE_COLORS, ZONE_NAMES, zoneBounds } from '../lib/metrics'
 import { dur, isoDate, km, longDate, timeOf } from '../lib/format'
-import { Bar, Button, Card, ChartTip, Chip, Modal, SectionTitle, Segmented } from '../components/ui'
+import { Bar, Button, Card, ChartTip, Chip, CountUp, Modal, SectionTitle, Segmented, cx } from '../components/ui'
 import { RouteMap, legendGradient, type ColorBy } from '../components/maps'
 import ActivityForm from '../components/ActivityForm'
 import Photos from '../components/Photos'
@@ -68,39 +68,72 @@ export default function ActivityDetail({ id }: { id: string }) {
   const maxSplit = Math.max(1, ...splits.map((s) => s.spd))
   const onMove = (e: any) => setHover(e?.activePayload?.[0]?.payload?.i ?? null)
 
-  const stats: [string, string, string?][] = [
-    ['Distancia', km(a.distanceKm, 2), 'km'],
-    ['Tiempo en mov.', dur(a.movingSec)],
-    ['Vel. media', km(a.avgSpeed), 'km/h'],
-    ['Vel. máx', a.maxSpeed ? km(a.maxSpeed) : '—', a.maxSpeed ? 'km/h' : undefined],
-    ['Desnivel', String(a.elevGain), 'm'],
-    ['FC media', a.avgHr ? String(a.avgHr) : '—', a.avgHr ? 'ppm' : undefined],
-    ['FC máx', a.maxHr ? String(a.maxHr) : '—', a.maxHr ? 'ppm' : undefined],
-    ['Cadencia', a.avgCad ? String(a.avgCad) : '—', a.avgCad ? 'rpm' : undefined],
-    ['Kcal', a.activeKcal ?? a.calories ? String(a.activeKcal ?? a.calories) : '—', a.activeKcal ? 'activas' : undefined],
-    ['Carga', String(Math.round(trimp(a, state.profile))), 'TRIMP'],
-    ...(a.avgPow ? [['Potencia', String(a.avgPow), 'W'] as [string, string, string]] : []),
-    ...(a.tempC !== undefined ? [['Temp.', String(a.tempC), '°C'] as [string, string, string]] : []),
+  const hero: { l: string; v: number | string; d?: number; u?: string }[] = [
+    { l: 'Distancia', v: a.distanceKm, d: 2, u: 'km' },
+    { l: 'Tiempo', v: dur(a.movingSec) },
+    { l: 'Vel. media', v: a.avgSpeed, d: 1, u: 'km/h' },
   ]
+  const kcal = a.activeKcal ?? a.calories
+  const more: { l: string; v: string; u?: string; c?: string }[] = [
+    ...(a.maxSpeed ? [{ l: 'Vel. máx', v: km(a.maxSpeed), u: 'km/h' }] : []),
+    { l: 'Desnivel', v: String(a.elevGain), u: 'm' },
+    ...(a.avgHr ? [{ l: 'FC media', v: String(a.avgHr), u: 'ppm', c: '#ff5d4a' }] : []),
+    ...(a.maxHr ? [{ l: 'FC máx', v: String(a.maxHr), u: 'ppm', c: '#ff5d4a' }] : []),
+    ...(kcal ? [{ l: 'Kcal', v: String(kcal) }] : []),
+    ...(a.avgCad ? [{ l: 'Cadencia', v: String(a.avgCad), u: 'rpm' }] : []),
+    ...(a.avgPow ? [{ l: 'Potencia', v: String(a.avgPow), u: 'W' }] : []),
+    ...(a.tempC !== undefined ? [{ l: 'Temp.', v: String(a.tempC), u: '°C' }] : []),
+  ]
+  const feelColor = a.feel ? (a.feel <= 3 ? '#5cc8ff' : a.feel <= 6 ? '#e6dfcf' : a.feel <= 8 ? '#ffb547' : '#ff5d4a') : undefined
 
   return (
     <div className="grid gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <button onClick={() => go('salidas')} className="mb-3 inline-flex items-center gap-1.5 text-sm text-mute hover:text-ink"><ArrowLeft size={15} /> Salidas</button>
-          <div className="mb-1.5 text-xs font-medium uppercase tracking-[0.14em] text-volt-ink">{longDate(day)} · {timeOf(a.start)}</div>
-          <h1 className="font-display text-3xl font-semibold md:text-[40px] md:leading-[1.05]">{a.name}</h1>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Chip>{a.sport}</Chip>
-            <Chip>{a.source === 'manual' ? 'Carga manual' : a.source === 'strava' ? 'Strava' : `Archivo .${a.source}`}</Chip>
-            {a.feel && <Chip color={a.feel <= 3 ? '#5cc8ff' : a.feel <= 6 ? '#e6dfcf' : a.feel <= 8 ? '#ffb547' : '#ff5d4a'}>Esfuerzo {a.feel}/10</Chip>}
+      <div>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <button onClick={() => go('salidas')} className="inline-flex items-center gap-1.5 text-sm text-mute hover:text-ink"><ArrowLeft size={15} /> Salidas</button>
+          <div className="flex gap-2">
+            <Button onClick={() => setEdit(true)}><Pencil size={15} /> Editar</Button>
+            <Button variant="danger" onClick={() => setConfirm(true)} aria-label="Eliminar"><Trash2 size={15} /></Button>
           </div>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setEdit(true)}><Pencil size={15} /> Editar</Button>
-          <Button variant="danger" onClick={() => setConfirm(true)}><Trash2 size={15} /></Button>
+        <h1 className="font-display text-[34px] font-semibold leading-[1.05] md:text-[52px]">{a.name}</h1>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-mute">
+          <span>{longDate(day).replace(/^./, (c) => c.toUpperCase())}</span><span className="text-dim">·</span>
+          <span className="tnum">{timeOf(a.start)}</span><span className="text-dim">·</span>
+          <span>{a.sport}</span>
+          {a.source === 'strava' && <><span className="text-dim">·</span><span className="text-[#fc6a26]">Strava</span></>}
+          {a.source === 'manual' && <><span className="text-dim">·</span><span>Carga manual</span></>}
+          {a.feel && <Chip color={feelColor} className="ml-1">Esfuerzo {a.feel}/10</Chip>}
         </div>
       </div>
+
+      <Card className="p-5 md:p-7">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-6 md:grid-cols-3">
+          {hero.map((h, i) => (
+            <div key={h.l} className={cx(i === 0 && 'col-span-2 md:col-span-1', i > 0 && 'md:border-l md:border-line md:pl-6')}>
+              <div className="text-[11px] font-medium uppercase tracking-[0.1em] text-mute">{h.l}</div>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                {typeof h.v === 'number'
+                  ? <CountUp value={h.v} decimals={h.d} className={cx('font-display font-semibold leading-none tracking-tight', i === 0 ? 'text-[64px] md:text-[76px]' : 'text-[40px] md:text-[56px]')} />
+                  : <span className="font-display text-[40px] font-semibold leading-none tracking-tight tnum md:text-[56px]">{h.v}</span>}
+                {h.u && <span className="text-base text-mute md:text-lg">{h.u}</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-7 grid grid-cols-3 gap-x-4 gap-y-5 border-t border-line pt-6 sm:grid-cols-4 lg:grid-cols-7">
+          {more.map((m) => (
+            <div key={m.l}>
+              <div className="text-[10px] font-medium uppercase tracking-[0.1em] text-dim">{m.l}</div>
+              <div className="mt-0.5 flex items-baseline gap-1">
+                <span className="font-display text-[26px] font-semibold leading-tight tnum" style={m.c ? { color: m.c } : undefined}>{m.v}</span>
+                {m.u && <span className="text-xs text-mute">{m.u}</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+        {a.notes && <p className="mt-6 border-t border-line pt-5 text-sm text-mute">“{a.notes}”</p>}
+      </Card>
 
       {plan && (
         <Card className="flex flex-wrap items-center gap-4 p-4">
@@ -111,36 +144,20 @@ export default function ActivityDetail({ id }: { id: string }) {
         </Card>
       )}
 
-      <div className="grid gap-3 xl:grid-cols-[1fr_340px]">
-        {a.hasTrack && a.poly.length > 1 ? (
-          <Card className="relative h-[420px] overflow-hidden md:h-[520px]">
-            {pts ? <RouteMap points={pts} colorBy={colorBy} hoverIdx={hover} /> : <div className="h-full animate-pulse bg-panel-2" />}
-            <div className="absolute left-3 top-3 z-[500]">
-              <Segmented value={colorBy} onChange={setColorBy} options={[{ value: 'speed', label: 'Velocidad' }, ...(a.avgHr ? [{ value: 'hr' as ColorBy, label: 'Pulso' }] : []), { value: 'ele', label: 'Altura' }, { value: 'plain', label: 'Liso' }]} />
+      {a.hasTrack && a.poly.length > 1 && (
+        <Card className="relative h-[380px] overflow-hidden md:h-[540px]">
+          {pts ? <RouteMap points={pts} colorBy={colorBy} hoverIdx={hover} /> : <div className="h-full animate-pulse bg-panel-2" />}
+          <div className="absolute left-3 top-3 z-[500]">
+            <Segmented value={colorBy} onChange={setColorBy} options={[{ value: 'speed', label: 'Velocidad' }, ...(a.avgHr ? [{ value: 'hr' as ColorBy, label: 'Pulso' }] : []), { value: 'ele', label: 'Altura' }, { value: 'plain', label: 'Liso' }]} />
+          </div>
+          {colorBy !== 'plain' && (
+            <div className="absolute bottom-6 left-3 z-[500] rounded-lg bg-bg/80 px-3 py-2 text-[10px] text-mute backdrop-blur">
+              <div className="mb-1 h-1.5 w-32 rounded-full" style={{ background: legendGradient() }} />
+              <div className="flex justify-between"><span>bajo</span><span>alto</span></div>
             </div>
-            {colorBy !== 'plain' && (
-              <div className="absolute bottom-6 left-3 z-[500] rounded-lg bg-bg/80 px-3 py-2 text-[10px] text-mute backdrop-blur">
-                <div className="mb-1 h-1.5 w-32 rounded-full" style={{ background: legendGradient() }} />
-                <div className="flex justify-between"><span>bajo</span><span>alto</span></div>
-              </div>
-            )}
-          </Card>
-        ) : (
-          <Card className="grid place-items-center p-10 text-center text-sm text-mute">Sin recorrido GPS</Card>
-        )}
-
-        <Card className="grid grid-cols-2 content-start gap-x-4 gap-y-5 p-5">
-          {stats.map(([l, v, u]) => (
-            <div key={l}>
-              <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-dim">{l}</div>
-              <div className="font-display text-xl font-semibold tnum">{v}{u && <span className="ml-1 text-xs font-normal text-mute">{u}</span>}</div>
-            </div>
-          ))}
-          {a.notes && <p className="col-span-2 border-t border-line pt-4 text-sm text-mute">“{a.notes}”</p>}
+          )}
         </Card>
-      </div>
-
-      {!!a.photos?.length && <Photos photos={a.photos} />}
+      )}
 
       {series.length > 0 && (
         <div className="grid gap-3 lg:grid-cols-2">
@@ -213,6 +230,8 @@ export default function ActivityDetail({ id }: { id: string }) {
           </Card>
         )}
       </div>
+
+      {!!a.photos?.length && <Photos photos={a.photos} />}
 
       {edit && <ActivityForm open={edit} onClose={() => setEdit(false)} activity={a} />}
       <Modal open={confirm} onClose={() => setConfirm(false)} title="¿Eliminar esta salida?">

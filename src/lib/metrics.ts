@@ -258,3 +258,26 @@ export function weekStreak(acts: Activity[], nWeeks = 12) {
   const weeks = Array.from({ length: nWeeks }, (_, i) => { const s = addDays(cur, -7 * (nWeeks - 1 - i)); return { start: s, rode: rode.has(s), current: s === cur } })
   return { current, best, atRisk, weeks }
 }
+
+/** Recuperación (0–100 %): cuánto queda de la fatiga de tus últimas salidas.
+ *  Cada salida deja una carga (TRIMP) que se va yendo con el tiempo (vida media ~12 h).
+ *  Lo que aguantás depende de tu fitness: con más base, la misma salida te pega menos. */
+const REC_TAU = 18 // h
+export function recovery(acts: Activity[], p: Profile, at = Date.now()) {
+  const rides = ridesOnly(acts).filter((a) => Date.parse(a.start) < at && at - Date.parse(a.start) < 7 * 864e5)
+  const ctl = loadSeries(acts, p, 1).at(-1)?.ctl ?? 0
+  const cap = 90 + ctl * 3
+  const residual = (t: number) => rides.reduce((s, a) => {
+    const end = Date.parse(a.start) + (a.elapsedSec || a.movingSec) * 1000
+    const h = Math.max(0, (t - end) / 36e5)
+    return s + trimp(a, p) * Math.exp(-h / REC_TAU)
+  }, 0)
+  const pctAt = (t: number) => Math.round(Math.max(5, Math.min(100, 100 - 60 * (residual(t) / cap))))
+  const pct = pctAt(at)
+  // horas hasta estar al 90 %
+  const r = residual(at), target = cap * (10 / 60)
+  const hoursToReady = r > target ? Math.ceil(REC_TAU * Math.log(r / target)) : 0
+  const label = pct >= 90 ? 'Recuperado' : pct >= 75 ? 'Casi listo' : pct >= 55 ? 'Recuperándote' : pct >= 35 ? 'Cansado' : 'Necesitás descanso'
+  const color = pct >= 90 ? '#3fc8a8' : pct >= 75 ? '#e6dfcf' : pct >= 55 ? '#ffb547' : '#ff5d4a'
+  return { pct, hoursToReady, label, color, last: rides[0] }
+}

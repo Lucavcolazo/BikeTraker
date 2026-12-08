@@ -4,7 +4,7 @@ import { Bar as RBar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, P
 import { ArrowUpRight, Clock, Flame, Mountain, Route, Upload, Zap, Wrench, CalendarClock } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { plannedByDate, plannedWeekKm } from '../lib/plan'
-import { ridesOnly, actsInRange, activityZones, bikeOdometer, componentWear, formLabel, kmByDay, loadSeries, totals, weeklyKm, wearColor, weekStreak, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
+import { ridesOnly, actsInRange, activityZones, bikeOdometer, componentWear, formLabel, kmByDay, loadSeries, recovery, totals, weeklyKm, wearColor, weekStreak, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
 import { addDays, dur, isoDate, km, longDate, parseISODate, relDays, shortDate, today, weekStart, dow, timeOf } from '../lib/format'
 import { Bar, Card, ChartTip, Chip, CountUp, Empty, Ring, SectionTitle, Stat, cx } from '../components/ui'
 import { RouteSketch } from '../components/maps'
@@ -114,10 +114,7 @@ export default function Overview() {
         </Card>
         <StreakCard />
         <Card className="p-5" delay={0.1}><Stat label="Desnivel semana" value={week.elev} unit="m" sub={`Total: ${km(all.elev, 0)} m`} icon={<Mountain size={13} />} /></Card>
-        <Card className="col-span-2 p-5 md:col-span-1" delay={0.15}>
-          <Stat label="Forma" value={form?.tsb ?? 0} decimals={0} sub={form ? formLabel(form.tsb).label : 'Sin datos todavía'} accent={form ? undefined : undefined} icon={<Zap size={13} />} />
-          {form && <div className={cx('mt-1 text-xs', formLabel(form.tsb).tone)}>Fitness {form.ctl} · Fatiga {form.atl}</div>}
-        </Card>
+        <RecoveryCard form={form} />
       </div>
 
       <MonthAndRhythm />
@@ -322,6 +319,35 @@ function StreakCard() {
             title={w.start} className={cx('h-2.5 flex-1 rounded-[3px]', w.rode ? 'bg-volt' : w.current ? 'border border-dashed border-volt/50' : 'bg-white/[0.06]')} />
         ))}
       </div>
+    </Card>
+  )
+}
+
+function RecoveryCard({ form }: { form?: { tsb: number } }) {
+  const { state } = useStore()
+  const r = useMemo(() => recovery(state.activities, state.profile), [state.activities, state.profile])
+  const ready = r.hoursToReady
+  const when = (() => {
+    if (!ready) return 'Listo para darle'
+    const t = new Date(Date.now() + ready * 36e5)
+    const sameDay = t.toDateString() === new Date().toDateString()
+    const tomorrow = t.toDateString() === new Date(Date.now() + 864e5).toDateString()
+    if (ready <= 3) return `Al 90 % en ~${ready} h`
+    return `Al 90 %: ${sameDay ? 'hoy' : tomorrow ? 'mañana' : dow(isoDate(t.toISOString())).toLowerCase()} ${String(t.getHours()).padStart(2, '0')}:00`
+  })()
+  return (
+    <Card className="col-span-2 p-5 md:col-span-1" delay={0.15}>
+      <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-mute"><Zap size={13} /> Recuperación</div>
+      <div className="mt-2 flex items-center gap-3">
+        <Ring pct={r.pct / 100} size={58} stroke={5} color={r.color}>
+          <div className="font-display text-base font-semibold leading-none tnum">{r.pct}<span className="text-[10px] text-mute">%</span></div>
+        </Ring>
+        <div className="min-w-0">
+          <div className="truncate font-display text-[15px] font-semibold leading-tight" style={{ color: r.color }}>{r.label}</div>
+          <div className="mt-0.5 text-[11px] leading-snug text-mute">{when}</div>
+        </div>
+      </div>
+      {form && <div className={cx('mt-2 text-[11px]', formLabel(form.tsb).tone)}>Forma {Math.round(form.tsb)} · {formLabel(form.tsb).label}</div>}
     </Card>
   )
 }

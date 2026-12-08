@@ -129,7 +129,8 @@ async function photosOf(id: number, h: Record<string, string>): Promise<string[]
   const r = await fetch(`https://www.strava.com/api/v3/activities/${id}/photos?size=1600&photo_sources=true`, { headers: h })
   if (!r.ok) return []
   const list = (await r.json()) as any[]
-  return list.map((p) => (p.urls ? (Object.values(p.urls)[0] as string) : null)).filter((u): u is string => !!u && u.startsWith('https://'))
+  // sólo fotos: los videos vienen como una miniatura borrosa y no se pueden reproducir acá
+  return list.filter((p) => !p.video_url && p.media_type !== 2).map((p) => (p.urls ? (Object.values(p.urls)[0] as string) : null)).filter((u): u is string => !!u && u.startsWith('https://'))
 }
 
 /** una sola vez: fotos de todo el historial (sólo pide las salidas que tienen alguna) */
@@ -147,7 +148,7 @@ async function stravaPhotos(userId: string) {
   }
   const out = []
   for (const a of withPhotos.slice(0, 60)) out.push({ id: a.id, start_date: a.start_date, photos: await photosOf(a.id, h) })
-  return { activities: out }
+  return { v: 2, activities: out }
 }
 
 // ------------------------------------------------------------------ Push
