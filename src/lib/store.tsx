@@ -7,7 +7,6 @@ import type { Parsed } from './parse'
 const parser = () => import('./parse')
 import { STRAVA_CLIENT_ID, fn, stravaAuthorizeUrl, takeStravaCode } from './strava'
 import { bikeOdometer, componentWear, isRide } from './metrics'
-import { defaultPlans } from './plan'
 import { isoDate, today, uid } from './format'
 
 /** versión de la carga de fotos de Strava (2 = sin videos) */
@@ -86,10 +85,6 @@ export const initialState = (): AppState => ({
   services: [],
   profile: { name: '', hrMax: 190, hrRest: 60 },
   checkins: [],
-  plans: defaultPlans(),
-  planLog: {},
-  gymDone: {},
-  gymKg: {},
 })
 
 interface Toast { id: string; text: string; tone: 'ok' | 'err' | 'info' }
@@ -187,8 +182,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             }),
           }
         }
-        // paleta nueva: el acento de los planes pasa a hueso
-        s = { ...s, plans: (s.plans ?? []).map((p) => (p.color === '#c8f560' || p.color === '#2d5be3' ? { ...p, color: '#e6dfcf' } : p)) }
+        // planes y gym ya no existen en la app
+        { const x = s as AppState & Record<string, unknown>; delete x.plans; delete x.planLog; delete x.gymDone; delete x.gymKg }
         // sólo bici: saco running, caminatas, etc. que hayan entrado antes (y sus recorridos)
         const other = (s.activities ?? []).filter((a) => !isRide(a))
         if (other.length) {
@@ -638,7 +633,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const n = stateRef.current.activities.length
     for (const k of await keys()) if (String(k).startsWith('trk:')) await cloud.delBlob(String(k))
     setState((s) => ({ ...s, activities: [] }))
-    toast(`${n} salidas borradas. Plan, bici y registros siguen igual.`, 'info')
+    toast(`${n} salidas borradas. La bici y tus datos siguen igual.`, 'info')
   }, [toast])
 
   const resetAll = useCallback(async () => {

@@ -3,7 +3,6 @@ import { Area, AreaChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, 
 import { ArrowLeft, Pencil, Trash2, Target } from 'lucide-react'
 import type { TrackPoint } from '../lib/types'
 import { useStore } from '../lib/store'
-import { plannedByDate } from '../lib/plan'
 import { activityZones, downsample, ZONE_COLORS, ZONE_NAMES, zoneBounds } from '../lib/metrics'
 import { dur, isoDate, km, longDate, timeOf } from '../lib/format'
 import { Bar, Button, Card, ChartTip, Chip, CountUp, Modal, SectionTitle, Segmented, cx } from '../components/ui'
@@ -60,7 +59,6 @@ export default function ActivityDetail({ id }: { id: string }) {
   if (!a) return <div className="py-20 text-center text-mute">No encontré esa salida. <a href="#/salidas" className="text-volt-ink">Volver</a></div>
 
   const day = isoDate(a.start)
-  const plan = plannedByDate(state.plans).get(day)
   const zones = activityZones(a, state.profile)
   const zt = zones.reduce((x, y) => x + y, 0)
   const bounds = zoneBounds(state.profile)
@@ -138,14 +136,6 @@ export default function ActivityDetail({ id }: { id: string }) {
         {a.notes && <p className="mt-6 border-t border-line pt-5 text-sm text-mute">“{a.notes}”</p>}
       </Card>
 
-      {plan && (
-        <Card className="flex flex-wrap items-center gap-4 p-4">
-          <Target size={18} className="text-volt-ink" />
-          <div className="flex-1 text-sm"><span className="text-mute">Plan del día ({plan.planName}):</span> {plan.ride} · <span className="tnum">{plan.km} km</span></div>
-          <div className="w-40"><Bar pct={plan.km ? a.distanceKm / plan.km : 1} /></div>
-          <span className="text-sm tnum">{plan.km ? Math.round((a.distanceKm / plan.km) * 100) : 100}%</span>
-        </Card>
-      )}
 
       {a.hasTrack && a.poly.length > 1 && (
         <Card className="relative h-[380px] overflow-hidden md:h-[540px]">

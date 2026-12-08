@@ -52,29 +52,6 @@ export interface Activity {
   tempC?: number
 }
 
-export interface PlanDay {
-  date: string
-  ride: string
-  km: number
-  gym?: string
-}
-
-export interface PlanWeekMeta {
-  type: string
-  focus?: string
-}
-
-export interface Plan {
-  id: string
-  name: string
-  description?: string
-  color: string
-  active: boolean
-  days: PlanDay[]
-  /** keyed by Monday YYYY-MM-DD */
-  weekMeta: Record<string, PlanWeekMeta>
-}
-
 export interface Bike {
   id: string
   name: string
@@ -135,12 +112,6 @@ export interface CheckIn {
   notes?: string
 }
 
-export interface PlanLog {
-  feel?: number
-  notes?: string
-  skipped?: boolean
-}
-
 export interface AppState {
   version: 1
   activities: Activity[]
@@ -149,11 +120,6 @@ export interface AppState {
   services: Service[]
   profile: Profile
   checkins: CheckIn[]
-  plans: Plan[]
-  planLog: Record<string, PlanLog>
-  gymDone: Record<string, boolean>
-  /** exerciseId -> week(1..8) -> kg */
-  gymKg: Record<string, Record<string, string>>
   lastBackupAt?: string
   /** sensación de la semana (1–5), clave = lunes de la semana */
   weekFeel?: Record<string, number>

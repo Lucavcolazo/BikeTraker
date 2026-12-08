@@ -293,7 +293,7 @@ function Zones({ p }: { p: Profile }) {
             <span className="h-8 w-1.5 rounded-full" style={{ background: ZONE_COLORS[z] }} />
             <div className="flex-1">
               <div className="text-sm font-medium">{n}</div>
-              <div className="text-xs text-mute">{['Rodaje de recuperación', 'Donde vive el plan: podés hablar', 'Ritmo sostenido, cuesta hablar', 'Intervalos fuertes', 'Sprints, pocos minutos'][z]}</div>
+              <div className="text-xs text-mute">{['Rodaje de recuperación', 'Base aeróbica: podés hablar', 'Ritmo sostenido, cuesta hablar', 'Intervalos fuertes', 'Sprints, pocos minutos'][z]}</div>
             </div>
             <div className="font-display text-lg font-semibold tnum">{bounds[z]}–{bounds[z + 1]}</div>
           </div>

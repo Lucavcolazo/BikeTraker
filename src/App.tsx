@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Activity as ActIcon, Bike, CalendarRange, Dumbbell, HeartPulse, LayoutGrid, Map, Upload, Database, Loader2, MoreHorizontal } from 'lucide-react'
+import { Activity as ActIcon, Bike, HeartPulse, LayoutGrid, Map, Upload, Database, Loader2, MoreHorizontal } from 'lucide-react'
 import { useStore } from './lib/store'
 import { cx } from './components/ui'
 import { CloudBadge, CloudConflict, Login } from './components/Cloud'
@@ -9,11 +9,9 @@ import { StravaBadge } from './components/Integrations'
 const Overview = lazy(() => import('./pages/Overview'))
 const Activities = lazy(() => import('./pages/Activities'))
 const ActivityDetail = lazy(() => import('./pages/ActivityDetail'))
-const PlanPage = lazy(() => import('./pages/Plan'))
 const MapPage = lazy(() => import('./pages/MapPage'))
 const BikePage = lazy(() => import('./pages/BikePage'))
 const BodyPage = lazy(() => import('./pages/Body'))
-const GymPage = lazy(() => import('./pages/Gym'))
 const DataPage = lazy(() => import('./pages/Data'))
 
 export function useRoute() {
@@ -28,16 +26,14 @@ export function useRoute() {
 export const go = (path: string) => { window.location.hash = '/' + path }
 
 /** pestañas fijas abajo en el celular; el resto va en "Más" */
-const MAIN = ['', 'salidas', 'plan', 'mapa']
+const MAIN = ['', 'salidas', 'mapa', 'bici']
 
 const NAV = [
   { path: '', label: 'Inicio', icon: LayoutGrid },
   { path: 'salidas', label: 'Salidas', icon: ActIcon },
-  { path: 'plan', label: 'Plan', icon: CalendarRange },
   { path: 'mapa', label: 'Mapa', icon: Map },
   { path: 'bici', label: 'Bici', icon: Bike },
   { path: 'fisico', label: 'Físico', icon: HeartPulse },
-  { path: 'gym', label: 'Gym', icon: Dumbbell },
   { path: 'datos', label: 'Datos', icon: Database },
 ]
 
@@ -53,11 +49,9 @@ export default function App() {
   const page = (() => {
     switch (route[0]) {
       case 'salidas': return route[1] ? <ActivityDetail id={route[1]} /> : <Activities />
-      case 'plan': return <PlanPage />
       case 'mapa': return <MapPage />
       case 'bici': return <BikePage />
       case 'fisico': return <BodyPage />
-      case 'gym': return <GymPage />
       case 'datos': return <DataPage />
       default: return <Overview />
     }

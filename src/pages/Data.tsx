@@ -77,14 +77,14 @@ export default function DataPage() {
       </Card>
 
       <Modal open={confirmActs} onClose={() => setConfirmActs(false)} title="¿Borrar todas las salidas?">
-        <p className="mb-5 text-sm text-mute">Se eliminan de este navegador las {state.activities.length} salidas con sus recorridos. Los planes, la bici, sus componentes y tus registros físicos no se tocan. Después podés volver a soltar el ZIP de Strava.</p>
+        <p className="mb-5 text-sm text-mute">Se eliminan de este navegador las {state.activities.length} salidas con sus recorridos. La bici, sus componentes y tu perfil quedan igual.</p>
         <div className="flex justify-end gap-2">
           <Button onClick={() => setConfirmActs(false)}>Cancelar</Button>
           <Button variant="danger" onClick={async () => { await clearActivities(); setConfirmActs(false) }}>Borrar salidas</Button>
         </div>
       </Modal>
       <Modal open={confirm} onClose={() => setConfirm(false)} title="¿Borrar todos los datos?">
-        <p className="mb-5 text-sm text-mute">Se eliminan de este navegador las {state.activities.length} salidas, recorridos, fotos, registros y cambios en los planes. No se puede deshacer; si querés, bajá un backup antes.</p>
+        <p className="mb-5 text-sm text-mute">Se eliminan de este navegador las {state.activities.length} salidas, recorridos, fotos y registros. No se puede deshacer; si querés, bajá un backup antes.</p>
         <div className="flex justify-end gap-2">
           <Button onClick={() => setConfirm(false)}>Cancelar</Button>
           <Button variant="danger" onClick={async () => { await resetAll(); setConfirm(false) }}>Borrar todo</Button>

@@ -1,36 +1,29 @@
 import { useMemo } from 'react'
 import { motion } from 'motion/react'
-import { CalendarCheck, CloudSun, Zap } from 'lucide-react'
+import { CloudSun, Zap } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { plannedByDate, type PlannedDay } from '../lib/plan'
 import { calibrateRecovery, FEEL_LABEL, recovery, ridesOnly } from '../lib/metrics'
-import { addDays, isoDate, km, today } from '../lib/format'
+import { isoDate, km, today } from '../lib/format'
 import { forecastNow, rideScore, useForecast } from './Weather'
 import { Card, Ring, cx } from './ui'
 
 type Rec = ReturnType<typeof recovery>
 type Win = ReturnType<typeof forecastNow>['win']
 
-/** la recomendación del día: junta recuperación, clima y plan.
+/** la recomendación del día: junta recuperación y clima.
  *  Si hoy ya no queda ventana con luz, habla de mañana (con la recuperación que vas a tener a esa hora). */
-export function advise(rec: Rec, win: Win, plan: PlannedDay | undefined, rodeKm: number, tomorrowPlan?: PlannedDay, recThen?: Rec) {
+export function advise(rec: Rec, win: Win, rodeKm: number, recThen?: Rec) {
   const when = win ? `de ${+win.start.slice(11, 13)} a ${+win.end.slice(11, 13) + 1} h` : ''
   if (rodeKm > 0 && !win?.tomorrow) return { title: 'Ya saliste hoy', sub: `${km(rodeKm)} km en la bolsa · ahora a recuperar`, tone: '#3fc8a8', day: 'Hoy' }
   const tomorrow = !!win?.tomorrow
   const r = tomorrow && recThen ? recThen : rec
-  const p = tomorrow ? tomorrowPlan : plan
   const day = tomorrow ? 'Mañana' : 'Hoy'
   const pre = tomorrow ? 'Mañana: ' : ''
-  if (p && !p.km) return { title: `${pre}descanso, según el plan`, sub: r.pct < 90 ? 'Te viene bien para recuperar' : 'Si te pica, algo muy suave', tone: '#5cc8ff', day }
   if (r.pct < 35) return { title: `${pre}toca descanso`, sub: 'Tus piernas todavía cargan las últimas salidas', tone: '#ff5d4a', day }
   if (!win || win.avg < 40) return { title: `${pre}el clima no acompaña`, sub: 'Rodillo o descanso', tone: '#ffb547', day }
   if (r.pct < 60) return { title: `${pre}salida suave · 30–45 min`, sub: `Zona 1–2, sin apretar · mejor ${when}`, tone: '#ffb547', day }
-  if (r.pct < 80) return p
-    ? { title: `${pre}${p.ride} · ${Math.round(p.km * 0.8)} km`, sub: `El plan dice ${p.km} km: acortalo un poco · mejor ${when}`, tone: '#e6dfcf', day }
-    : { title: `${pre}salida tranquila · 45–75 min`, sub: `Ritmo cómodo · mejor ${when}`, tone: '#e6dfcf', day }
-  return p
-    ? { title: `${pre}${p.ride} · ${p.km} km`, sub: `Estás para cumplirlo · mejor ${when}`, tone: '#3fc8a8', day }
-    : { title: `${pre}día para darle`, sub: `Fondo largo o intervalos · mejor ${when}`, tone: '#3fc8a8', day }
+  if (r.pct < 80) return { title: `${pre}salida tranquila · 45–75 min`, sub: `Ritmo cómodo · mejor ${when}`, tone: '#e6dfcf', day }
+  return { title: `${pre}día para darle`, sub: `Fondo largo o intervalos · mejor ${when}`, tone: '#3fc8a8', day }
 }
 
 export default function TodayCard() {
@@ -39,13 +32,11 @@ export default function TodayCard() {
   const { hours } = useForecast(acts)
   const t = today()
   const rec = useMemo(() => recovery(state.activities, state.profile, Date.now(), state.recK ?? 1), [state.activities, state.profile, state.recK])
-  const plan = useMemo(() => plannedByDate(state.plans).get(t), [state.plans, t])
   const rodeKm = acts.filter((a) => isoDate(a.start) === t).reduce((s, a) => s + a.distanceKm, 0)
   const fc = hours ? forecastNow(hours) : null
   const win = fc?.win ?? null
-  const tomorrowPlan = useMemo(() => plannedByDate(state.plans).get(addDays(t, 1)), [state.plans, t])
   const recThen = win?.tomorrow ? recovery(state.activities, state.profile, new Date(win.start).getTime(), state.recK ?? 1) : undefined
-  const adv = advise(rec, win, plan, rodeKm, tomorrowPlan, recThen)
+  const adv = advise(rec, win, rodeKm, recThen)
   const shownRec = recThen ?? rec
   const feel = state.dailyFeel?.[t]
   const wxScore = fc?.win ? fc.win.avg : fc ? rideScore(fc.now).score : null
@@ -69,7 +60,6 @@ export default function TodayCard() {
           <div className="flex gap-2">
             <Pill icon={<Zap size={12} />} label={recThen ? 'Recup. mañana' : 'Recuperación'} value={`${shownRec.pct}%`} color={shownRec.color} pct={shownRec.pct / 100} />
             <Pill icon={<CloudSun size={12} />} label={win?.tomorrow ? 'Clima mañana' : 'Clima'} value={wxScore === null ? '…' : String(wxScore)} color={scoreColor(wxScore)} pct={(wxScore ?? 0) / 100} />
-            <Pill icon={<CalendarCheck size={12} />} label={win?.tomorrow ? 'Plan mañana' : 'Plan'} value={(win?.tomorrow ? tomorrowPlan : plan) ? ((win?.tomorrow ? tomorrowPlan : plan)!.km ? `${(win?.tomorrow ? tomorrowPlan : plan)!.km} km` : 'Libre') : '—'} color="#8d8f98" />
           </div>
         </div>
       </div>
