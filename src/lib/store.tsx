@@ -2,9 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { get, set as idbSet, del, keys } from 'idb-keyval'
 import * as cloud from './cloud'
 import type { Activity, AppState, Bike, Component, TrackPoint } from './types'
-import { fromStrava, parseFile, type Parsed } from './parse'
+import type { Parsed } from './parse'
+// el lector de archivos (FIT, ZIP…) pesa: se baja recién cuando se importa algo
+const parser = () => import('./parse')
 import { STRAVA_CLIENT_ID, fn, stravaAuthorizeUrl, takeStravaCode } from './strava'
-import { isRide } from './metrics'
+import { bikeOdometer, componentWear, isRide } from './metrics'
 import { defaultPlans } from './plan'
 import { isoDate, today, uid } from './format'
 
@@ -456,6 +458,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setImporting(true)
     const errors: string[] = []
     const all: Parsed[] = []
+    const { parseFile } = await parser()
     for (const f of files) {
       try { all.push(...(await parseFile(f))) } catch (e) { errors.push(`${f.name}: ${(e as Error).message}`) }
     }
@@ -484,6 +487,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       let total = { added: 0, fixed: 0, dup: 0 }
       for (let round = 0; round < 5; round++) {
         const r = await fn<{ activities: any[]; more: boolean }>('strava-activities', { after, limit: 12 })
+        const { fromStrava } = await parser()
         const parsed: Parsed[] = []
         for (const a of r.activities) { try { parsed.push(fromStrava(a)) } catch { /* sin datos */ } }
         const res = await ingest(parsed)
@@ -528,6 +532,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, stravaAfter: undefined }))
     toast('Strava desconectado', 'info')
   }, [toast])
+
+  // mantenimiento: cuando un componente llega al 90 % o al 100 % de su vida, aviso una sola vez
+  useEffect(() => {
+    if (!ready || auth !== 'in') return
+    const st = stateRef.current
+    const defBike = st.bikes[0]?.id
+    const alerts = { ...(st.wearAlerts ?? {}) }
+    const msgs: string[] = []
+    let reset = false
+    for (const c of st.components) {
+      const bike = st.bikes.find((b) => b.id === c.bikeId)
+      if (!bike || !c.lifeKm) continue
+      const { pct, left } = componentWear(c, bikeOdometer(bike, st.activities, defBike))
+      const level = pct >= 1 ? 1 : pct >= 0.9 ? 0.9 : 0
+      // repuesto nuevo: vuelve a avisar cuando se gaste
+      if (!level && alerts[c.id]) { delete alerts[c.id]; reset = true }
+      if (level && (alerts[c.id] ?? 0) < level) {
+        msgs.push(level === 1 ? `${c.name}: toca cambiarlo` : `${c.name}: le quedan ${Math.max(0, Math.round(left))} km`)
+        alerts[c.id] = level
+      }
+    }
+    if (!msgs.length && !reset) return
+    setState((s) => ({ ...s, wearAlerts: alerts }))
+    if (!msgs.length) return
+    msgs.forEach((m) => toast(`Mantenimiento · ${m}`, 'info'))
+    if (cloud.cloudEnabled) fn('push-notify', { title: 'Mantenimiento de la bici', body: msgs.join(' · '), tag: 'wear' }).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, auth, state.activities.length, state.components])
 
   // al entrar: canjear el código si volvemos de Strava, ver estado y sincronizar (cada 15 min como mucho)
   useEffect(() => {

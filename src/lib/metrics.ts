@@ -261,23 +261,129 @@ export function weekStreak(acts: Activity[], nWeeks = 12) {
 
 /** Recuperación (0–100 %): cuánto queda de la fatiga de tus últimas salidas.
  *  Cada salida deja una carga (TRIMP) que se va yendo con el tiempo (vida media ~12 h).
- *  Lo que aguantás depende de tu fitness: con más base, la misma salida te pega menos. */
+ *  Lo que aguantás depende de tu fitness: con más base, la misma salida te pega menos.
+ *  k ajusta el cálculo a tu cuerpo según cómo dijiste que amaneciste (ver calibrateRecovery). */
 const REC_TAU = 18 // h
-export function recovery(acts: Activity[], p: Profile, at = Date.now()) {
-  const rides = ridesOnly(acts).filter((a) => Date.parse(a.start) < at && at - Date.parse(a.start) < 7 * 864e5)
-  const ctl = loadSeries(acts, p, 1).at(-1)?.ctl ?? 0
-  const cap = 90 + ctl * 3
-  const residual = (t: number) => rides.reduce((s, a) => {
+function residualAt(rides: Activity[], p: Profile, t: number) {
+  return rides.reduce((s, a) => {
     const end = Date.parse(a.start) + (a.elapsedSec || a.movingSec) * 1000
+    if (end > t + 6 * 36e5) return s
     const h = Math.max(0, (t - end) / 36e5)
     return s + trimp(a, p) * Math.exp(-h / REC_TAU)
   }, 0)
-  const pctAt = (t: number) => Math.round(Math.max(5, Math.min(100, 100 - 60 * (residual(t) / cap))))
-  const pct = pctAt(at)
-  // horas hasta estar al 90 %
-  const r = residual(at), target = cap * (10 / 60)
+}
+const recCap = (acts: Activity[], p: Profile) => 90 + (loadSeries(acts, p, 1).at(-1)?.ctl ?? 0) * 3
+
+export function recovery(acts: Activity[], p: Profile, at = Date.now(), k = 1) {
+  const rides = ridesOnly(acts).filter((a) => Date.parse(a.start) < at && at - Date.parse(a.start) < 7 * 864e5)
+  const cap = recCap(acts, p)
+  const r = residualAt(rides, p, at) * k
+  const pct = Math.round(Math.max(5, Math.min(100, 100 - 60 * (r / cap))))
+  const target = cap * (10 / 60) // 90 %
   const hoursToReady = r > target ? Math.ceil(REC_TAU * Math.log(r / target)) : 0
   const label = pct >= 90 ? 'Recuperado' : pct >= 75 ? 'Casi listo' : pct >= 55 ? 'Recuperándote' : pct >= 35 ? 'Cansado' : 'Necesitás descanso'
   const color = pct >= 90 ? '#3fc8a8' : pct >= 75 ? '#e6dfcf' : pct >= 55 ? '#ffb547' : '#ff5d4a'
-  return { pct, hoursToReady, label, color, last: rides[0] }
+  return { pct, hoursToReady, label, color }
+}
+
+/** cómo amaneciste (1 = muerto … 5 = volando) → % de recuperación que sentiste */
+export const FEEL_PCT = [0, 30, 50, 70, 85, 97]
+export const FEEL_LABEL = ['', 'Muerto', 'Cansado', 'Normal', 'Bien', 'Volando']
+
+/** compara lo que dijiste con lo que calculaba la app y devuelve un factor (0,5–2) para la fatiga */
+export function calibrateRecovery(acts: Activity[], p: Profile, feel: Record<string, number> = {}) {
+  const rides = ridesOnly(acts)
+  const cap = recCap(acts, p)
+  const ratios: number[] = []
+  for (const [date, f] of Object.entries(feel).sort().slice(-12)) {
+    const t = new Date(`${date}T08:00:00`).getTime()
+    const frac = residualAt(rides.filter((a) => Date.parse(a.start) < t), p, t) / cap
+    if (frac < 0.08) continue // sin salidas recientes: no dice nada de la fatiga
+    const target = Math.max(0.02, (100 - FEEL_PCT[f]) / 60)
+    ratios.push(target / frac)
+  }
+  if (ratios.length < 2) return 1
+  const m = ratios.sort((a, b) => a - b)[Math.floor(ratios.length / 2)]
+  return +Math.max(0.5, Math.min(2, m)).toFixed(2)
+}
+
+// ------------------------------------------------------------------ récords
+export interface RecordDef { key: string; label: string; unit: string; get: (a: Activity) => number | undefined; fmt: (v: number) => string }
+export const RECORDS: RecordDef[] = [
+  { key: 'dist', label: 'Más larga', unit: 'km', get: (a) => a.distanceKm, fmt: (v) => v.toFixed(1).replace('.', ',') },
+  { key: 'time', label: 'Más tiempo', unit: '', get: (a) => a.movingSec, fmt: (v) => `${Math.floor(v / 3600)}:${String(Math.round((v % 3600) / 60)).padStart(2, '0')} h` },
+  { key: 'speed', label: 'Mejor vel. media', unit: 'km/h', get: (a) => (a.distanceKm >= 10 && !/rodillo/i.test(a.sport) ? a.avgSpeed : undefined), fmt: (v) => v.toFixed(1).replace('.', ',') },
+  { key: 'elev', label: 'Más desnivel', unit: 'm', get: (a) => a.elevGain || undefined, fmt: (v) => String(Math.round(v)) },
+  { key: 'max', label: 'Vel. máxima', unit: 'km/h', get: (a) => (a.maxSpeed && a.maxSpeed < 90 && !/rodillo/i.test(a.sport) ? a.maxSpeed : undefined), fmt: (v) => v.toFixed(1).replace('.', ',') },
+]
+
+/** récords actuales y qué salidas rompieron alguno en su momento */
+export function records(acts: Activity[]) {
+  const rides = ridesOnly(acts).slice().sort((a, b) => a.start.localeCompare(b.start))
+  const best: Record<string, { v: number; a: Activity }> = {}
+  const setBy = new Map<string, string[]>()
+  rides.forEach((a, i) => {
+    for (const r of RECORDS) {
+      const v = r.get(a)
+      if (v === undefined || !Number.isFinite(v) || v <= 0) continue
+      if (!best[r.key] || v > best[r.key].v) {
+        // con pocas salidas todo es récord: recién marca a partir de la 4ª
+        if (best[r.key] && i >= 3) setBy.set(a.id, [...(setBy.get(a.id) ?? []), r.label])
+        best[r.key] = { v, a }
+      }
+    }
+  })
+  // mejor semana
+  const wk = new Map<string, number>()
+  for (const a of rides) { const w = weekStart(isoDate(a.start)); wk.set(w, (wk.get(w) ?? 0) + a.distanceKm) }
+  const bestWeek = [...wk.entries()].sort((a, b) => b[1] - a[1])[0]
+  return { best, setBy, bestWeek: bestWeek ? { start: bestWeek[0], km: bestWeek[1] } : null }
+}
+
+// ------------------------------------------------------------------ misma ruta
+const M_PER_DEG = 111320
+function nearM(p: [number, number], q: [number, number]) {
+  const dx = (p[1] - q[1]) * M_PER_DEG * Math.cos((p[0] * Math.PI) / 180)
+  const dy = (p[0] - q[0]) * M_PER_DEG
+  return Math.hypot(dx, dy)
+}
+function meanGap(a: [number, number][], b: [number, number][]) {
+  const step = Math.max(1, Math.floor(a.length / 30))
+  let sum = 0, n = 0
+  for (let i = 0; i < a.length; i += step) {
+    let m = Infinity
+    for (const q of b) { const d = nearM(a[i], q); if (d < m) m = d }
+    sum += m; n++
+  }
+  return n ? sum / n : Infinity
+}
+/** otras salidas por el mismo recorrido (mismo arranque, distancia parecida, trazado encimado) */
+export function sameRoute(a: Activity, acts: Activity[]) {
+  if (a.poly.length < 10) return []
+  return ridesOnly(acts).filter((b) =>
+    b.id !== a.id && b.poly.length >= 10 &&
+    Math.abs(b.distanceKm - a.distanceKm) / a.distanceKm < 0.1 &&
+    nearM(a.poly[0], b.poly[0]) < 400 &&
+    meanGap(a.poly, b.poly) < 120 && meanGap(b.poly, a.poly) < 120,
+  )
+}
+
+// ------------------------------------------------------------------ viento
+const bearing = (p: [number, number], q: [number, number]) => {
+  const φ1 = (p[0] * Math.PI) / 180, φ2 = (q[0] * Math.PI) / 180, Δλ = ((q[1] - p[1]) * Math.PI) / 180
+  const y = Math.sin(Δλ) * Math.cos(φ2), x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ)
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
+}
+/** reparte el recorrido en en contra / a favor / de costado según de dónde venía el viento */
+export function windSplit(poly: [number, number][], fromDeg: number) {
+  let head = 0, tail = 0, cross = 0
+  for (let i = 1; i < poly.length; i++) {
+    const d = nearM(poly[i - 1], poly[i])
+    if (d < 1) continue
+    let diff = Math.abs(bearing(poly[i - 1], poly[i]) - fromDeg) % 360
+    if (diff > 180) diff = 360 - diff
+    if (diff < 50) head += d; else if (diff > 130) tail += d; else cross += d
+  }
+  const t = head + tail + cross || 1
+  return { head: head / t, tail: tail / t, cross: cross / t }
 }

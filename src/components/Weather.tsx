@@ -10,7 +10,7 @@ const API = 'https://api.open-meteo.com/v1/forecast'
 const FALLBACK: [number, number] = [-32.07, -60.46]
 const CACHE_MIN = 20
 
-interface Hour {
+export interface Hour {
   time: string
   temp: number
   feels: number
@@ -57,7 +57,7 @@ export function homeOf(acts: Activity[]): [number, number] {
   return [+med(starts.map((p) => p[0])).toFixed(2), +med(starts.map((p) => p[1])).toFixed(2)]
 }
 
-async function fetchHours(lat: number, lon: number): Promise<Hour[]> {
+export async function fetchHours(lat: number, lon: number): Promise<Hour[]> {
   const ck = `wx:${lat},${lon}`
   try {
     const c = JSON.parse(sessionStorage.getItem(ck) ?? 'null')
@@ -106,7 +106,8 @@ function bestWindow(hours: Hour[], from: number) {
 }
 
 // --------------------------------------------------------------- UI
-export default function WeatherCard({ activities }: { activities: Activity[] }) {
+/** pronóstico por hora donde salís siempre (cacheado 20 min) */
+export function useForecast(activities: Activity[]) {
   const [lat, lon] = useMemo(() => homeOf(activities), [activities])
   const [hours, setHours] = useState<Hour[] | null>(null)
   const [err, setErr] = useState(false)
@@ -115,6 +116,17 @@ export default function WeatherCard({ activities }: { activities: Activity[] }) 
     fetchHours(lat, lon).then((h) => alive && setHours(h)).catch(() => alive && setErr(true))
     return () => { alive = false }
   }, [lat, lon])
+  return { hours, err }
+}
+
+/** hora actual y mejor ventana de hoy/mañana */
+export function forecastNow(hours: Hour[]) {
+  const idx = Math.max(0, hours.findIndex((h) => h.time === nowKey()))
+  return { idx, now: hours[idx], win: bestWindow(hours, idx) }
+}
+
+export default function WeatherCard({ activities }: { activities: Activity[] }) {
+  const { hours, err } = useForecast(activities)
 
   if (err) return null
   if (!hours) return <Card className="h-[188px] animate-pulse p-5"><span /></Card>

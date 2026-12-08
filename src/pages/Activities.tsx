@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { FileUp, PencilLine, Route, Search, HeartPulse, SlidersHorizontal, X } from 'lucide-react'
+import { FileUp, PencilLine, Route, Search, HeartPulse, SlidersHorizontal, Trophy, X } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { weekStart, isoDate, shortDate, addDays, km, dur, dow, timeOf, today } from '../lib/format'
-import { totals } from '../lib/metrics'
+import { plural, weekStart, isoDate, shortDate, addDays, km, dur, dow, timeOf, today } from '../lib/format'
+import { records, totals } from '../lib/metrics'
 import { Button, Card, Chip, Empty, PageHeader, Segmented, cx } from '../components/ui'
 import type { Activity } from '../lib/types'
 import { RouteSketch } from '../components/maps'
@@ -12,6 +12,7 @@ import { go } from '../App'
 
 export default function Activities() {
   const { state, importFiles } = useStore()
+  const prs = useMemo(() => records(state.activities).setBy, [state.activities])
   const [manual, setManual] = useState(false)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
@@ -69,7 +70,7 @@ export default function Activities() {
   return (
     <div>
       <PageHeader
-        eyebrow={`${state.activities.length} salidas`}
+        eyebrow={plural(state.activities.length, 'salida')}
         title="Salidas"
         right={
           <>
@@ -126,7 +127,7 @@ export default function Activities() {
                   {label} <X size={12} className="text-mute" />
                 </button>
               ))}
-              <span className="ml-1 text-mute tnum">{list.length} de {state.activities.length} salidas · {km(shown.km, 0)} km · {dur(shown.sec, true)}</span>
+              <span className="ml-1 text-mute tnum">{list.length} de {plural(state.activities.length, 'salida')} · {km(shown.km, 0)} km · {dur(shown.sec, true)}</span>
             </div>
           )}
         </div>
@@ -163,6 +164,7 @@ export default function Activities() {
                         <div className="flex items-center gap-2">
                           <span className="truncate font-medium">{a.name}</span>
                           {a.source === 'manual' && <Chip>manual</Chip>}
+                          {prs.has(a.id) && <Trophy size={13} className="shrink-0 text-[#ffcc66]" aria-label="Récord" />}
                         </div>
                         <div className="mt-0.5 text-xs text-mute">{dow(isoDate(a.start))} {shortDate(isoDate(a.start))} · {timeOf(a.start)} · {a.sport}</div>
                       </div>

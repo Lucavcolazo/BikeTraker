@@ -1,16 +1,17 @@
 import { useMemo } from 'react'
 import { motion } from 'motion/react'
 import { Bar as RBar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Area, AreaChart, ReferenceLine } from 'recharts'
-import { ArrowUpRight, Clock, Flame, Mountain, Route, Upload, Zap, Wrench, CalendarClock } from 'lucide-react'
+import { ArrowUpRight, Clock, Flame, Mountain, Route, Upload, Wrench, Trophy } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { plannedByDate, plannedWeekKm } from '../lib/plan'
-import { ridesOnly, actsInRange, activityZones, bikeOdometer, componentWear, formLabel, kmByDay, loadSeries, recovery, totals, weeklyKm, wearColor, weekStreak, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
+import { ridesOnly, actsInRange, activityZones, bikeOdometer, componentWear, kmByDay, records, RECORDS, totals, weeklyKm, wearColor, weekStreak, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
 import { addDays, dur, isoDate, km, longDate, parseISODate, relDays, shortDate, today, weekStart, dow, timeOf } from '../lib/format'
 import { Bar, Card, ChartTip, Chip, CountUp, Empty, Ring, SectionTitle, Stat, cx } from '../components/ui'
 import { RouteSketch } from '../components/maps'
 import { go } from '../App'
 import MonthAndRhythm from '../components/Rhythm'
 import WeatherCard from '../components/Weather'
+import TodayCard from '../components/Today'
 
 export default function Overview() {
   const { state } = useStore()
@@ -30,8 +31,6 @@ export default function Overview() {
   const all = totals(acts)
   const weekPlan = planWeek.get(wk) ?? 0
 
-  const load = useMemo(() => loadSeries(all_, profile, 60), [all_, profile])
-  const form = load.at(-1)
 
   const avg4 = useMemo(() => {
     const ws = [1, 2, 3, 4].map((i) => realWeek.get(addDays(wk, -7 * i)) ?? 0)
@@ -49,12 +48,6 @@ export default function Overview() {
     return out
   }, [planWeek, realWeek, wk])
 
-  const zones = useMemo(() => {
-    const z = [0, 0, 0, 0, 0]
-    for (const a of actsInRange(all_, addDays(t, -27), t)) activityZones(a, profile).forEach((s, i) => (z[i] += s))
-    const total = z.reduce((a, b) => a + b, 0)
-    return { data: z.map((s, i) => ({ name: ZONE_NAMES[i], value: Math.round(s / 60), color: ZONE_COLORS[i] })), total }
-  }, [acts, profile, t])
 
   const last = acts[0]
   const bike = state.bikes[0]
@@ -90,6 +83,7 @@ export default function Overview() {
         )}
       </div>
 
+      <TodayCard />
       <WeatherCard activities={acts} />
 
       {/* KPIs */}
@@ -105,16 +99,16 @@ export default function Overview() {
           </Ring>
           <div className="flex-1">
             <Stat label="Km esta semana" value={week.km} decimals={1} unit={weekPlan ? `/ ${weekPlan} km` : 'km'}
-              sub={!weekPlan && avg4 ? `Tu promedio: ${km(avg4, 0)} km por semana` : lastWeek.km ? `${week.km >= lastWeek.km ? '+' : ''}${km(week.km - lastWeek.km)} km vs semana pasada` : `${week.rides} salidas`} icon={<Route size={13} />} />
+              sub={!weekPlan && avg4 ? `Tu promedio: ${km(avg4, 0)} km por semana` : lastWeek.km ? `${week.km >= lastWeek.km ? '+' : ''}${km(week.km - lastWeek.km)} km vs semana pasada` : undefined} icon={<Route size={13} />} />
             <div className="mt-3 flex gap-4 text-xs text-mute">
-              <span><span className="text-ink tnum">{week.rides}</span> salidas</span>
+              <span><span className="text-ink tnum">{week.rides}</span> {week.rides === 1 ? 'salida' : 'salidas'}</span>
               <span><span className="text-ink tnum">{dur(week.sec, true)}</span> en movimiento</span>
             </div>
           </div>
         </Card>
         <StreakCard />
         <Card className="p-5" delay={0.1}><Stat label="Desnivel semana" value={week.elev} unit="m" sub={`Total: ${km(all.elev, 0)} m`} icon={<Mountain size={13} />} /></Card>
-        <RecoveryCard form={form} />
+        <RecordsCard />
       </div>
 
       <MonthAndRhythm />
@@ -169,62 +163,9 @@ export default function Overview() {
         </Card>
       </div>
 
-      {/* Calendar + zones + load */}
-      <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-[1.3fr_1fr_1fr]">
-        <Card className="p-5" delay={0.2}><SectionTitle right={<a href="#/plan" className="text-xs text-volt-ink">Ver plan →</a>}>Temporada</SectionTitle><SeasonGrid /></Card>
-
-        <Card className="p-5" delay={0.25}>
-          <SectionTitle>Zonas de FC · últimos 28 días</SectionTitle>
-          {zones.total > 0 ? (
-            <div className="flex items-center gap-5">
-              <div className="relative h-[150px] w-[150px] shrink-0">
-                <ResponsiveContainer>
-                  <PieChart>
-                    <Pie data={zones.data} dataKey="value" innerRadius={50} outerRadius={70} paddingAngle={2} stroke="none" startAngle={90} endAngle={-270} animationDuration={900}>
-                      {zones.data.map((d) => <Cell key={d.name} fill={d.color} />)}
-                    </Pie>
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="absolute inset-0 grid place-items-center text-center">
-                  <div><div className="font-display text-xl font-semibold tnum">{Math.round(((zones.data[1].value + zones.data[0].value) / (zones.total / 60)) * 100)}%</div><div className="text-[10px] text-mute">Z1–Z2</div></div>
-                </div>
-              </div>
-              <div className="flex flex-1 flex-col gap-2">
-                {zones.data.map((d) => (
-                  <div key={d.name} className="flex items-center gap-2 text-xs">
-                    <span className="h-2 w-2 rounded-full" style={{ background: d.color }} />
-                    <span className="text-mute">{d.name}</span>
-                    <span className="ml-auto tnum">{dur(d.value * 60, true)}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : <p className="py-10 text-center text-sm text-mute">Sin datos de pulso.</p>}
-        </Card>
-
-        <Card className="p-5 lg:col-span-2 xl:col-span-1" delay={0.3}>
-          <SectionTitle right={<a href="#/fisico" className="text-xs text-volt-ink">Detalle →</a>}>Fitness y fatiga</SectionTitle>
-          {load.length > 1 ? (
-            <div className="h-[150px]">
-              <ResponsiveContainer>
-                <AreaChart data={load} margin={{ left: -28, right: 0, top: 4 }}>
-                  <defs>
-                    <linearGradient id="ctlG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5cc8ff" stopOpacity={0.35} /><stop offset="1" stopColor="#5cc8ff" stopOpacity={0} /></linearGradient>
-                  </defs>
-                  <XAxis dataKey="date" tickFormatter={shortDate} tickLine={false} axisLine={false} minTickGap={40} />
-                  <YAxis tickLine={false} axisLine={false} />
-                  <Tooltip content={<ChartTip labelFmt={shortDate} />} />
-                  <Area dataKey="ctl" name="Fitness" stroke="#5cc8ff" strokeWidth={2} fill="url(#ctlG)" />
-                  <Area dataKey="atl" name="Fatiga" stroke="#ff5d4a" strokeWidth={1.5} fill="transparent" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          ) : <p className="py-10 text-center text-sm text-mute">Sin salidas todavía.</p>}
-        </Card>
-      </div>
-
       {/* Bike + totals */}
-      <div className="grid gap-3 md:grid-cols-[1fr_1.4fr]">
+      <div className="grid gap-3 lg:grid-cols-[1.3fr_1fr]">
+        <Card className="p-5" delay={0.2}><SectionTitle right={<a href="#/plan" className="text-xs text-volt-ink">Ver plan →</a>}>Temporada</SectionTitle><SeasonGrid /></Card>
         <Card className="p-5" delay={0.3} onClick={() => go('bici')}>
           <SectionTitle right={<Wrench size={15} className="text-mute" />}>{bike?.name ?? 'Bici'} · <span className="tnum text-ink">{km(odo, 0)} km</span></SectionTitle>
           <div className="grid gap-3.5">
@@ -236,6 +177,8 @@ export default function Overview() {
             ))}
           </div>
         </Card>
+      </div>
+      <div>
         <Card className="grid grid-cols-2 gap-5 p-5 sm:grid-cols-4" delay={0.35}>
           <Stat label="Km totales" value={all.km} decimals={0} unit="km" icon={<Route size={13} />} />
           <Stat label="Horas" value={all.sec / 3600} decimals={1} unit="h" icon={<Clock size={13} />} />
@@ -323,31 +266,29 @@ function StreakCard() {
   )
 }
 
-function RecoveryCard({ form }: { form?: { tsb: number } }) {
+function RecordsCard() {
   const { state } = useStore()
-  const r = useMemo(() => recovery(state.activities, state.profile), [state.activities, state.profile])
-  const ready = r.hoursToReady
-  const when = (() => {
-    if (!ready) return 'Listo para darle'
-    const t = new Date(Date.now() + ready * 36e5)
-    const sameDay = t.toDateString() === new Date().toDateString()
-    const tomorrow = t.toDateString() === new Date(Date.now() + 864e5).toDateString()
-    if (ready <= 3) return `Al 90 % en ~${ready} h`
-    return `Al 90 %: ${sameDay ? 'hoy' : tomorrow ? 'mañana' : dow(isoDate(t.toISOString())).toLowerCase()} ${String(t.getHours()).padStart(2, '0')}:00`
-  })()
+  const r = useMemo(() => records(state.activities), [state.activities])
+  const rows = RECORDS.filter((d) => ['dist', 'speed', 'elev'].includes(d.key) && r.best[d.key])
   return (
     <Card className="col-span-2 p-5 md:col-span-1" delay={0.15}>
-      <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-mute"><Zap size={13} /> Recuperación</div>
-      <div className="mt-2 flex items-center gap-3">
-        <Ring pct={r.pct / 100} size={58} stroke={5} color={r.color}>
-          <div className="font-display text-base font-semibold leading-none tnum">{r.pct}<span className="text-[10px] text-mute">%</span></div>
-        </Ring>
-        <div className="min-w-0">
-          <div className="truncate font-display text-[15px] font-semibold leading-tight" style={{ color: r.color }}>{r.label}</div>
-          <div className="mt-0.5 text-[11px] leading-snug text-mute">{when}</div>
+      <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-mute"><Trophy size={13} /> Récords</div>
+      {rows.length ? (
+        <div className="grid gap-1.5">
+          {rows.map((d) => (
+            <a key={d.key} href={`#/salidas/${r.best[d.key].a.id}`} className="flex items-baseline justify-between gap-2 text-xs hover:text-ink">
+              <span className="truncate text-mute">{d.label}</span>
+              <span className="shrink-0 font-display text-[15px] font-semibold tnum">{d.fmt(r.best[d.key].v)}<span className="ml-0.5 text-[10px] font-normal text-mute">{d.unit}</span></span>
+            </a>
+          ))}
+          {r.bestWeek && (
+            <div className="flex items-baseline justify-between gap-2 text-xs">
+              <span className="truncate text-mute">Mejor semana</span>
+              <span className="shrink-0 font-display text-[15px] font-semibold tnum">{km(r.bestWeek.km, 0)}<span className="ml-0.5 text-[10px] font-normal text-mute">km</span></span>
+            </div>
+          )}
         </div>
-      </div>
-      {form && <div className={cx('mt-2 text-[11px]', formLabel(form.tsb).tone)}>Forma {Math.round(form.tsb)} · {formLabel(form.tsb).label}</div>}
+      ) : <div className="text-sm text-dim">Todavía no hay</div>}
     </Card>
   )
 }

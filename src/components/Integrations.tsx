@@ -129,3 +129,16 @@ export function NotifyCard() {
     </Card>
   )
 }
+
+/** estado chiquito de Strava para la barra lateral / header */
+export function StravaBadge({ iconOnly }: { iconOnly?: boolean }) {
+  const { strava } = useStore()
+  if (!strava.configured || !strava.connected) return null
+  const text = strava.phase === 'syncing' ? 'Buscando salidas…' : strava.phase === 'error' ? 'Error con Strava' : strava.lastSync ? `Strava · ${ago(strava.lastSync)}` : 'Strava conectado'
+  return (
+    <a href="#/datos" title={strava.error ?? text} aria-label={text} className={cx('inline-flex items-center gap-1.5 text-xs transition hover:opacity-80', strava.phase === 'error' ? 'text-hr' : 'text-mute')}>
+      {strava.phase === 'syncing' ? <Loader2 size={14} className="animate-spin" /> : <StravaMark />}
+      {!iconOnly && text}
+    </a>
+  )
+}

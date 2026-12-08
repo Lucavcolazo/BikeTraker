@@ -76,3 +76,6 @@ export function relDays(s: string): string {
   if (n < 0) return `en ${-n} días`
   return `hace ${n} días`
 }
+
+/** 1 salida · 3 salidas */
+export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`

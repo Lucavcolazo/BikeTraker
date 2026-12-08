@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { motion } from 'motion/react'
 import { Cloud, CloudOff, Loader2, LogOut, RefreshCw, AlertTriangle, Check, Bike } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { relDays } from '../lib/format'
+import { plural, relDays } from '../lib/format'
 import { Button, Card, Field, Modal, SectionTitle, cx } from './ui'
 
 function ago(iso?: string) {
@@ -92,11 +92,11 @@ export function CloudConflict() {
         <div className="grid gap-2 sm:grid-cols-2">
           <button onClick={() => resolveConflict('cloud')} className="rounded-2xl border border-volt/30 bg-volt/[0.04] p-4 text-left transition hover:bg-volt/[0.08]">
             <div className="flex items-center gap-2 font-medium"><Cloud size={16} /> Nube</div>
-            <div className="mt-1 text-sm text-mute">{c.remoteRides} salidas · {ago(c.remoteAt)}</div>
+            <div className="mt-1 text-sm text-mute">{plural(c.remoteRides, 'salida')} · {ago(c.remoteAt)}</div>
           </button>
           <button onClick={() => resolveConflict('local')} className="rounded-2xl border border-line p-4 text-left transition hover:bg-white/[0.04]">
             <div className="font-medium">Este navegador</div>
-            <div className="mt-1 text-sm text-mute">{c.localRides} salidas</div>
+            <div className="mt-1 text-sm text-mute">{plural(c.localRides, 'salida')}</div>
           </button>
         </div>
       )}

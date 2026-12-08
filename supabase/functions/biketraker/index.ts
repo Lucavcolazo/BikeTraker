@@ -48,6 +48,7 @@ Deno.serve(async (req) => {
       case 'push-subscribe': return json(await pushSubscribe(user.id, body))
       case 'push-unsubscribe': await admin.from('biketraker_push').delete().eq('endpoint', body.endpoint).eq('user_id', user.id); return json({ ok: true })
       case 'push-test': return json(await pushTest(user.id))
+      case 'push-notify': return json(await pushNotify(user.id, body))
       default: return json({ error: 'acción desconocida' }, 400)
     }
   } catch (e) {
@@ -181,6 +182,15 @@ async function pushTest(userId: string) {
   return { sent }
 }
 
+/** aviso que manda la propia app (p. ej. mantenimiento de la bici) a tus dispositivos */
+async function pushNotify(userId: string, b: any) {
+  if (!b.title) throw new Error('Falta el título')
+  const { data } = await admin.from('biketraker_push').select('*').eq('user_id', userId)
+  let sent = 0
+  for (const row of data ?? []) if (await send(row, { title: String(b.title).slice(0, 120), body: String(b.body ?? '').slice(0, 240), tag: b.tag ?? 'app', url: './' })) sent++
+  return { sent }
+}
+
 function localParts(tz: string) {
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
   const p = Object.fromEntries(f.formatToParts(new Date()).map((x) => [x.type, x.value]))
@@ -241,8 +251,44 @@ async function forecastMessage(row: any) {
   const a = rest[best.i], b = rest[best.i + 1]
   const from = +a.time.slice(11, 13), to = +b.time.slice(11, 13) + 1
   const sc = Math.round(best.avg)
+  const rec = await recoveryOf(row.user_id).catch(() => null)
+  if (rec !== null && rec < 45) {
+    return { title: `Hoy mejor descansar · recuperación ${rec} %`, body: `Si salís, suave y corto: lo mejor ${from}–${to} h · ${Math.round(a.temp)}°, ráfagas ${Math.round(Math.max(a.gust, b.gust))} km/h`, tag: 'clima', url: './' }
+  }
   const title = sc >= 80 ? `Hoy está ideal para salir · ${from}–${to} h` : sc >= 60 ? `Buen día para salir · ${from}–${to} h` : sc >= 40 ? `Día regular · lo mejor ${from}–${to} h` : 'Hoy viene complicado para salir'
   const gust = Math.round(Math.max(a.gust, b.gust)), rain = Math.max(a.rainProb, b.rainProb)
-  const body = `${Math.round(a.temp)}°${Math.round(a.feels) !== Math.round(a.temp) ? ` (ST ${Math.round(a.feels)}°)` : ''} · ráfagas ${gust} km/h · lluvia ${rain}%`
+  const body = `${rec !== null ? `Recuperación ${rec} % · ` : ''}${Math.round(a.temp)}°${Math.round(a.feels) !== Math.round(a.temp) ? ` (ST ${Math.round(a.feels)}°)` : ''} · ráfagas ${gust} km/h · lluvia ${rain}%`
   return { title, body, tag: 'clima', url: './' }
+}
+
+// ------------------------------------------------------------------ Recuperación (misma lógica que la app)
+const isRide = (a: any) => /ciclismo|rodillo|mtb|gravel|e-?bike|ride|bici|cycl/i.test(a.sport) && !/run/i.test(a.sport)
+const ZONE_MID = [0.55, 0.65, 0.75, 0.85, 0.95]
+const unit = (r: number) => r * 0.64 * Math.exp(1.92 * r)
+function trimp(a: any, p: any) {
+  const rel = (hr: number) => Math.min(1, Math.max(0, (hr - p.hrRest) / (p.hrMax - p.hrRest)))
+  if (!a.hrSec && a.zoneMin?.some((x: number) => x > 0)) return a.zoneMin.reduce((t: number, m: number, z: number) => t + (m || 0) * unit(ZONE_MID[z]), 0)
+  if (!a.hrSec && a.avgHr) return (a.movingSec / 60) * unit(rel(a.avgHr))
+  if (a.hrSec) return Object.entries(a.hrSec).reduce((t, [bpm, sec]) => t + ((sec as number) / 60) * unit(rel(+bpm)), 0)
+  return (a.movingSec / 60) * (0.45 + (a.feel ?? 5) * 0.06)
+}
+async function recoveryOf(userId: string): Promise<number | null> {
+  const { data } = await admin.from('biketraker_state').select('state').eq('user_id', userId).maybeSingle()
+  const st = data?.state
+  if (!st?.activities?.length) return null
+  const p = st.profile ?? { hrRest: 60, hrMax: 190 }
+  const rides = st.activities.filter(isRide)
+  // fitness (EMA 42 días de la carga diaria)
+  const byDay = new Map<string, number>()
+  for (const a of rides) { const d = a.start.slice(0, 10); byDay.set(d, (byDay.get(d) ?? 0) + trimp(a, p)) }
+  const days = [...byDay.keys()].sort()
+  let ctl = 0
+  for (let t = Date.parse(days[0]); t <= Date.now(); t += 864e5) ctl += ((byDay.get(new Date(t).toISOString().slice(0, 10)) ?? 0) - ctl) / 42
+  const now = Date.now()
+  const r = rides.reduce((s: number, a: any) => {
+    const end = Date.parse(a.start) + (a.elapsedSec || a.movingSec) * 1000
+    if (end > now || now - end > 7 * 864e5) return s
+    return s + trimp(a, p) * Math.exp(-((now - end) / 36e5) / 18)
+  }, 0) * (st.recK ?? 1)
+  return Math.round(Math.max(5, Math.min(100, 100 - 60 * (r / (90 + ctl * 3)))))
 }

@@ -10,6 +10,7 @@ import { Bar, Button, Card, ChartTip, Chip, CountUp, Modal, SectionTitle, Segmen
 import { RouteMap, legendGradient, type ColorBy } from '../components/maps'
 import ActivityForm from '../components/ActivityForm'
 import Photos from '../components/Photos'
+import { RecordChips, SameRouteCard, ShareButton, WindCard } from '../components/RideExtras'
 import { go } from '../App'
 
 export default function ActivityDetail({ id }: { id: string }) {
@@ -92,7 +93,8 @@ export default function ActivityDetail({ id }: { id: string }) {
         <div className="mb-4 flex items-center justify-between gap-3">
           <button onClick={() => go('salidas')} className="inline-flex items-center gap-1.5 text-sm text-mute hover:text-ink"><ArrowLeft size={15} /> Salidas</button>
           <div className="flex gap-2">
-            <Button onClick={() => setEdit(true)}><Pencil size={15} /> Editar</Button>
+            <ShareButton a={a} />
+            <Button onClick={() => setEdit(true)}><Pencil size={15} /><span className="hidden sm:inline">Editar</span></Button>
             <Button variant="danger" onClick={() => setConfirm(true)} aria-label="Eliminar"><Trash2 size={15} /></Button>
           </div>
         </div>
@@ -104,6 +106,7 @@ export default function ActivityDetail({ id }: { id: string }) {
           {a.source === 'strava' && <><span className="text-dim">·</span><span className="text-[#fc6a26]">Strava</span></>}
           {a.source === 'manual' && <><span className="text-dim">·</span><span>Carga manual</span></>}
           {a.feel && <Chip color={feelColor} className="ml-1">Esfuerzo {a.feel}/10</Chip>}
+          <RecordChips a={a} />
         </div>
       </div>
 
@@ -159,6 +162,11 @@ export default function ActivityDetail({ id }: { id: string }) {
         </Card>
       )}
 
+      <div className="grid gap-3 empty:hidden lg:grid-cols-2">
+        <WindCard a={a} />
+        <SameRouteCard a={a} />
+      </div>
+
       {series.length > 0 && (
         <div className="grid gap-3 lg:grid-cols-2">
           {hasEle && (
@@ -197,7 +205,7 @@ export default function ActivityDetail({ id }: { id: string }) {
       )}
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <Card className="p-5">
+        {zt > 0 && <Card className="p-5">
           <SectionTitle>Tiempo en zonas</SectionTitle>
           {zt > 0 ? (
             <div className="grid gap-3">
@@ -209,8 +217,8 @@ export default function ActivityDetail({ id }: { id: string }) {
                 </div>
               ))}
             </div>
-          ) : <p className="py-6 text-center text-sm text-mute">Sin datos de pulso.</p>}
-        </Card>
+          ) : null}
+        </Card>}
 
         {splits.length > 1 && (
           <Card className="p-5">

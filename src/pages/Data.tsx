@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download, HardDrive, RotateCcw, ShieldCheck, Upload, AlertTriangle, FileUp, Trash2 } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { daysBetween, isoDate, longDate, today } from '../lib/format'
+import { plural, daysBetween, isoDate, longDate, today } from '../lib/format'
 import { Button, Card, Modal, PageHeader, SectionTitle } from '../components/ui'
 import { CloudCard } from '../components/Cloud'
 import { NotifyCard, StravaCard } from '../components/Integrations'
@@ -42,12 +42,12 @@ export default function DataPage() {
         </Card>
 
         <Card className="p-6">
-          <SectionTitle right={<ShieldCheck size={16} className={since == null || since > 7 ? 'text-amber' : 'text-volt-ink'} />}>Backup</SectionTitle>
+          <SectionTitle right={<ShieldCheck size={16} className="text-mute" />}>Backup</SectionTitle>
           <p className="text-sm text-mute">
-            {state.lastBackupAt ? <>Último: <span className="text-ink">{longDate(isoDate(state.lastBackupAt))}</span>{since! > 7 && <span className="text-amber"> · hace {since} días</span>}</> : 'Sin backups todavía'}
+            {state.lastBackupAt ? <>Último: <span className="text-ink">{longDate(isoDate(state.lastBackupAt))}</span></> : 'Todo queda en la nube; esto es una copia extra'}
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
-            <Button variant="primary" onClick={exportBackup}><Download size={16} /> Descargar backup</Button>
+            <Button onClick={exportBackup}><Download size={16} /> Descargar backup</Button>
             <Button onClick={() => restoreRef.current?.click()}><Upload size={16} /> Restaurar</Button>
             <input ref={restoreRef} type="file" accept=".json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) restoreBackup(f); e.target.value = '' }} />
           </div>
@@ -68,7 +68,7 @@ export default function DataPage() {
         <div className="text-sm">
           <div>Borrar solo las salidas</div>
         </div>
-        <Button variant="danger" disabled={!state.activities.length} onClick={() => setConfirmActs(true)}><Trash2 size={15} /> Borrar {state.activities.length} salidas</Button>
+        <Button variant="danger" disabled={!state.activities.length} onClick={() => setConfirmActs(true)}><Trash2 size={15} /> Borrar {plural(state.activities.length, 'salida')}</Button>
       </Card>
 
       <Card className="flex flex-wrap items-center justify-between gap-3 border-hr/20 p-5">

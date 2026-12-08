@@ -94,7 +94,7 @@ export default function MonthAndRhythm() {
       </Card>
 
       <Card className="p-5" delay={0.12}>
-        <SectionTitle right={<span className="text-[11px] text-dim">últimas {rhythm.data.length} salidas</span>}>Tus ritmos</SectionTitle>
+        <SectionTitle right={<span className="text-[11px] text-dim">{rhythm.data.length === 1 ? 'última salida' : `últimas ${rhythm.data.length} salidas`}</span>}>Tus ritmos</SectionTitle>
         {rhythm.data.length > 1 ? (
           <>
             <div className="mb-3 grid grid-cols-3 gap-3">

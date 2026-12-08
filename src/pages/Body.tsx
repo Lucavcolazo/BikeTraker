@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
-import { Bar as RBar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar as RBar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Activity as ActIcon, Flame, Gauge, HeartPulse, Mountain, Pencil, Timer, TrendingDown, TrendingUp } from 'lucide-react'
 import type { Activity, Profile } from '../lib/types'
 import { useStore } from '../lib/store'
 import { activityZones, formLabel, loadSeries, ridesOnly, trimp, zoneBounds, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
-import { addDays, dur, isoDate, km, shortDate, today, weekStart } from '../lib/format'
+import { plural, addDays, dur, isoDate, km, shortDate, today, weekStart } from '../lib/format'
 import { Card, ChartTip, Field, PageHeader, SectionTitle, Stat, cx } from '../components/ui'
 
 interface Week {
@@ -99,7 +99,7 @@ export default function BodyPage() {
       {/* esta semana */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className="p-5"><Stat label="Km esta semana" value={now.km} decimals={1} unit="km" icon={<ActIcon size={13} />}
-          sub={avg4 ? <Delta v={now.km} base={avg4} suffix="vs tu promedio" /> : `${now.rides} salidas`} /></Card>
+          sub={avg4 ? <Delta v={now.km} base={avg4} suffix="vs tu promedio" /> : plural(now.rides, 'salida')} /></Card>
         <Card className="p-5" delay={0.05}><Stat label="Tiempo en bici" value={now.sec / 3600} decimals={1} unit="h" icon={<Timer size={13} />}
           sub={`${now.rides} ${now.rides === 1 ? 'salida' : 'salidas'}${now.longest ? ` · la más larga ${km(now.longest)} km` : ''}`} /></Card>
         <Card className="p-5" delay={0.1}><Stat label="Carga" value={now.load} icon={<Flame size={13} />}
@@ -127,6 +127,8 @@ export default function BodyPage() {
           </div>
         ) : <p className="py-16 text-center text-sm text-mute">Sin salidas todavía.</p>}
       </Card>
+
+      <LoadAndZones />
 
       {/* resumen por semana */}
       <div>
@@ -298,5 +300,58 @@ function Zones({ p }: { p: Profile }) {
         ))}
       </div>
     </Card>
+  )
+}
+
+/** fitness/fatiga de los últimos 60 días y zonas de pulso de las últimas 4 semanas */
+function LoadAndZones() {
+  const { state } = useStore()
+  const { profile } = state
+  const t = today()
+  const load = useMemo(() => loadSeries(state.activities, profile, 60), [state.activities, profile])
+  const zones = useMemo(() => {
+    const z = [0, 0, 0, 0, 0]
+    for (const a of ridesOnly(state.activities).filter((a) => isoDate(a.start) >= addDays(t, -27))) activityZones(a, profile).forEach((v, i) => (z[i] += v))
+    const total = z.reduce((a, b) => a + b, 0)
+    return { data: z.map((v, i) => ({ name: ZONE_NAMES[i], value: Math.round(v / 60), color: ZONE_COLORS[i] })), total }
+  }, [state.activities, profile, t])
+  return (
+    <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
+      <Card className="p-5">
+        <SectionTitle right={<div className="flex items-center gap-3 text-[11px] text-mute"><Legend c="#5cc8ff" l="Fitness" line /><Legend c="#ff5d4a" l="Fatiga" line /></div>}>Fitness y fatiga · 60 días</SectionTitle>
+        {load.length > 1 ? (
+          <div className="h-[180px]">
+            <ResponsiveContainer>
+              <AreaChart data={load} margin={{ left: -28, right: 0, top: 4 }}>
+                <defs><linearGradient id="ctlG2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5cc8ff" stopOpacity={0.35} /><stop offset="1" stopColor="#5cc8ff" stopOpacity={0} /></linearGradient></defs>
+                <XAxis dataKey="date" tickFormatter={shortDate} tickLine={false} axisLine={false} minTickGap={40} />
+                <YAxis tickLine={false} axisLine={false} />
+                <Tooltip content={<ChartTip labelFmt={shortDate} />} />
+                <Area dataKey="ctl" name="Fitness" stroke="#5cc8ff" strokeWidth={2} fill="url(#ctlG2)" />
+                <Area dataKey="atl" name="Fatiga" stroke="#ff5d4a" strokeWidth={1.5} fill="transparent" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        ) : <p className="py-10 text-center text-sm text-mute">Sin salidas todavía.</p>}
+      </Card>
+      <Card className="p-5">
+        <SectionTitle>Zonas de pulso · 4 semanas</SectionTitle>
+        {zones.total > 0 ? (
+          <div className="grid gap-2.5">
+            <div className="flex h-2.5 overflow-hidden rounded-full bg-white/[0.04]">
+              {zones.data.map((d) => d.value > 0 && <motion.div key={d.name} initial={{ width: 0 }} animate={{ width: `${(d.value * 60 / zones.total) * 100}%` }} transition={{ duration: 0.7 }} style={{ background: d.color }} />)}
+            </div>
+            {zones.data.map((d) => (
+              <div key={d.name} className="flex items-center gap-2 text-xs">
+                <span className="h-2 w-2 rounded-full" style={{ background: d.color }} />
+                <span className="text-mute">{d.name}</span>
+                <span className="ml-auto tnum">{dur(d.value * 60, true)}</span>
+                <span className="w-9 text-right text-dim tnum">{Math.round((d.value * 60 / zones.total) * 100)}%</span>
+              </div>
+            ))}
+          </div>
+        ) : <p className="py-10 text-center text-sm text-mute">Sin datos de pulso.</p>}
+      </Card>
+    </div>
   )
 }

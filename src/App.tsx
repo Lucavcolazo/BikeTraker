@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Activity as ActIcon, Bike, CalendarRange, Dumbbell, HeartPulse, LayoutGrid, Map, Upload, Database, Loader2 } from 'lucide-react'
+import { Activity as ActIcon, Bike, CalendarRange, Dumbbell, HeartPulse, LayoutGrid, Map, Upload, Database, Loader2, MoreHorizontal } from 'lucide-react'
 import { useStore } from './lib/store'
 import { cx } from './components/ui'
 import { CloudBadge, CloudConflict, Login } from './components/Cloud'
-import Overview from './pages/Overview'
-import Activities from './pages/Activities'
-import ActivityDetail from './pages/ActivityDetail'
-import PlanPage from './pages/Plan'
-import MapPage from './pages/MapPage'
-import BikePage from './pages/BikePage'
-import BodyPage from './pages/Body'
-import GymPage from './pages/Gym'
-import DataPage from './pages/Data'
+import { StravaBadge } from './components/Integrations'
+// cada pantalla se baja recién cuando la abrís: la app arranca más rápido en el celular
+const Overview = lazy(() => import('./pages/Overview'))
+const Activities = lazy(() => import('./pages/Activities'))
+const ActivityDetail = lazy(() => import('./pages/ActivityDetail'))
+const PlanPage = lazy(() => import('./pages/Plan'))
+const MapPage = lazy(() => import('./pages/MapPage'))
+const BikePage = lazy(() => import('./pages/BikePage'))
+const BodyPage = lazy(() => import('./pages/Body'))
+const GymPage = lazy(() => import('./pages/Gym'))
+const DataPage = lazy(() => import('./pages/Data'))
 
 export function useRoute() {
   const [hash, setHash] = useState(() => window.location.hash.slice(2))
@@ -24,6 +26,9 @@ export function useRoute() {
   return hash.split('/')
 }
 export const go = (path: string) => { window.location.hash = '/' + path }
+
+/** pestañas fijas abajo en el celular; el resto va en "Más" */
+const MAIN = ['', 'salidas', 'plan', 'mapa']
 
 const NAV = [
   { path: '', label: 'Inicio', icon: LayoutGrid },
@@ -38,12 +43,12 @@ const NAV = [
 
 export default function App() {
   const route = useRoute()
-  const { ready, importFiles, importing, toasts, auth } = useStore()
+  const { ready, importFiles, toasts, auth } = useStore()
   const [drag, setDrag] = useState(false)
+  const [more, setMore] = useState(false)
   const depth = useRef(0)
-  const fileRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => { window.scrollTo({ top: 0 }) }, [route[0], route[1]])
+  useEffect(() => { window.scrollTo({ top: 0 }); setMore(false) }, [route[0], route[1]])
 
   const page = (() => {
     switch (route[0]) {
@@ -90,12 +95,9 @@ export default function App() {
             )
           })}
         </nav>
-        <div className="mt-auto">
-          <button onClick={() => fileRef.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-volt px-3 py-2.5 text-sm font-semibold text-black transition hover:bg-[#f4efe4] active:scale-[0.98]">
-            {importing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-            Importar salidas
-          </button>
-          <div className="mt-3 flex justify-center"><CloudBadge /></div>
+        <div className="mt-auto grid gap-2 px-2">
+          <StravaBadge />
+          <CloudBadge />
         </div>
       </aside>
 
@@ -103,20 +105,17 @@ export default function App() {
       <header className="sticky top-0 z-[1000] flex items-center justify-between border-b border-line bg-bg/85 px-4 pb-3 pt-[max(env(safe-area-inset-top),12px)] backdrop-blur-xl lg:hidden">
         <a href="#/" className="flex items-center gap-2"><Logo /><span className="font-display font-semibold">BikeTraker</span></a>
         <div className="flex items-center gap-3">
-        <CloudBadge iconOnly />
-        <button onClick={() => fileRef.current?.click()} className="flex items-center gap-1.5 rounded-lg bg-volt px-3 py-1.5 text-xs font-semibold text-black">
-          {importing ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Importar
-        </button>
+          <StravaBadge iconOnly />
+          <CloudBadge iconOnly />
         </div>
       </header>
 
-      <input ref={fileRef} type="file" multiple accept=".gpx,.fit,.tcx,.gz,.zip" className="hidden" onChange={(e) => { if (e.target.files) importFiles(e.target.files); e.target.value = '' }} />
 
       <main className="px-4 pb-28 pt-6 md:px-8 lg:ml-[232px] lg:pb-12 lg:pt-10">
         <div className="mx-auto max-w-[1280px]">
           {ready ? (
             <motion.div key={route.slice(0, 2).join('/')} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
-              {page}
+              <Suspense fallback={<div className="grid h-[60vh] place-items-center text-mute"><Loader2 className="animate-spin" /></div>}>{page}</Suspense>
             </motion.div>
           ) : (
             <div className="grid h-[60vh] place-items-center text-mute"><Loader2 className="animate-spin" /></div>
@@ -126,16 +125,37 @@ export default function App() {
 
       {/* Mobile bottom nav */}
       <nav className="fixed inset-x-0 bottom-0 z-[1000] flex justify-around border-t border-line bg-bg/90 px-1 pb-[max(env(safe-area-inset-bottom),6px)] pt-1.5 backdrop-blur-xl lg:hidden">
-        {NAV.filter((n) => n.path !== 'datos' && n.path !== 'gym').map((n) => {
+        {NAV.filter((n) => MAIN.includes(n.path)).map((n) => {
           const active = route[0] === n.path
           return (
-            <a key={n.path} href={`#/${n.path}`} className={cx('flex flex-col items-center gap-0.5 rounded-lg px-2 py-1 text-[10px]', active ? 'text-volt-ink' : 'text-mute')}>
-              <n.icon size={19} />
+            <a key={n.path} href={`#/${n.path}`} className={cx('flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1 text-[10px]', active ? 'text-volt-ink' : 'text-mute')}>
+              <n.icon size={20} />
               {n.label}
             </a>
           )
         })}
+        <button onClick={() => setMore((m) => !m)} className={cx('flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1 text-[10px]', more || !MAIN.includes(route[0]) ? 'text-volt-ink' : 'text-mute')}>
+          <MoreHorizontal size={20} />
+          Más
+        </button>
       </nav>
+
+      {/* Mobile "Más" */}
+      <AnimatePresence>
+        {more && (
+          <>
+            <motion.div className="fixed inset-0 z-[999] bg-black/50 lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMore(false)} />
+            <motion.div className="fixed inset-x-3 bottom-[calc(max(env(safe-area-inset-bottom),6px)+64px)] z-[1001] grid grid-cols-2 gap-2 rounded-2xl border border-line-2 bg-panel-2 p-2 shadow-2xl lg:hidden"
+              initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={{ type: 'spring', stiffness: 420, damping: 34 }}>
+              {NAV.filter((n) => !MAIN.includes(n.path)).map((n) => (
+                <a key={n.path} href={`#/${n.path}`} className={cx('flex items-center gap-3 rounded-xl px-4 py-3.5 text-sm', route[0] === n.path ? 'bg-white/[0.07] text-ink' : 'text-mute active:bg-white/[0.05]')}>
+                  <n.icon size={18} /> {n.label}
+                </a>
+              ))}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
       {/* Drop overlay */}
       <AnimatePresence>

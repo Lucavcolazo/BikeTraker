@@ -23,6 +23,8 @@ export interface Activity {
   stravaId?: number
   /** fotos de Strava (urls del CDN) */
   photos?: string[]
+  /** viento durante la salida (Open-Meteo histórico) */
+  wind?: { speed: number; gust: number; from: number; temp: number; head: number; tail: number; cross: number }
   distanceKm: number
   movingSec: number
   elapsedSec: number
@@ -160,4 +162,10 @@ export interface AppState {
   /** ya se trajeron las fotos del historial */
   stravaPhotosAt?: string
   stravaPhotosV?: number
+  /** cómo amaneciste cada día (1–5), para calibrar la recuperación */
+  dailyFeel?: Record<string, number>
+  /** factor de calibración de la recuperación (1 = sin ajustar) */
+  recK?: number
+  /** avisos de mantenimiento ya mandados: componente → nivel (0.9 o 1) */
+  wearAlerts?: Record<string, number>
 }
