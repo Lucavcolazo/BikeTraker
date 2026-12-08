@@ -1,16 +1,15 @@
 import { useMemo } from 'react'
 import { motion } from 'motion/react'
 import { Bar as RBar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Area, AreaChart, ReferenceLine } from 'recharts'
-import { ArrowUpRight, Clock, Flame, Mountain, Route, Upload, Wrench, Trophy } from 'lucide-react'
+import { ArrowUpRight, Clock, Flame, Mountain, Route, Upload, Wrench, Trophy, Zap } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { ridesOnly, actsInRange, activityZones, bikeOdometer, componentWear, kmByDay, records, RECORDS, totals, weeklyKm, wearColor, weekStreak, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
+import { ridesOnly, actsInRange, activityZones, bikeOdometer, componentWear, kmByDay, records, RECORDS, recovery, totals, weeklyKm, wearColor, weekStreak, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
 import { addDays, dur, isoDate, km, longDate, parseISODate, relDays, shortDate, today, weekStart, dow, timeOf } from '../lib/format'
 import { Bar, Card, ChartTip, Chip, CountUp, Empty, Ring, SectionTitle, Stat, cx } from '../components/ui'
 import { RouteSketch } from '../components/maps'
 import { go } from '../App'
 import MonthAndRhythm from '../components/Rhythm'
 import WeatherCard from '../components/Weather'
-import TodayCard from '../components/Today'
 
 export default function Overview() {
   const { state } = useStore()
@@ -78,11 +77,10 @@ export default function Overview() {
         )}
       </div>
 
-      <TodayCard />
       <WeatherCard activities={acts} />
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Card className="col-span-2 flex items-center gap-5 p-5 md:col-span-3 xl:col-span-2">
           <Ring pct={avg4 ? week.km / avg4 : week.km ? 1 : 0} size={112} stroke={9}>
             <div>
@@ -103,6 +101,7 @@ export default function Overview() {
         </Card>
         <StreakCard />
         <Card className="p-5" delay={0.1}><Stat label="Desnivel semana" value={week.elev} unit="m" sub={`Total: ${km(all.elev, 0)} m`} icon={<Mountain size={13} />} /></Card>
+        <RecoveryCard />
         <RecordsCard />
       </div>
 
@@ -265,6 +264,25 @@ function RecordsCard() {
           )}
         </div>
       ) : <div className="text-sm text-dim">Todavía no hay</div>}
+    </Card>
+  )
+}
+
+/** qué tan recuperado estás ahora (0–100 %) y cuándo llegás al 90 % */
+function RecoveryCard() {
+  const { state } = useStore()
+  const r = useMemo(() => recovery(state.activities, state.profile, Date.now(), state.recK ?? 1), [state.activities, state.profile, state.recK])
+  const h = r.hoursToReady
+  const when = !h ? 'Listo para salir' : (() => {
+    const t = new Date(Date.now() + h * 36e5)
+    const day = t.toDateString() === new Date().toDateString() ? 'hoy' : t.toDateString() === new Date(Date.now() + 864e5).toDateString() ? 'mañana' : dow(isoDate(t.toISOString())).toLowerCase()
+    return `Al 90 %: ${day} ${String(t.getHours()).padStart(2, '0')}:00`
+  })()
+  return (
+    <Card className="p-5" delay={0.12}>
+      <Stat label="Recuperación" value={r.pct} unit="%" icon={<Zap size={13} />} sub={<span style={{ color: r.color }}>{r.label}</span>} />
+      <div className="mt-1 text-[11px] text-mute">{when}</div>
+      <div className="mt-2.5"><Bar pct={r.pct / 100} color={r.color} /></div>
     </Card>
   )
 }
