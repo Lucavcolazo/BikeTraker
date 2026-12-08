@@ -196,6 +196,30 @@ function localParts(tz: string) {
   const p = Object.fromEntries(f.formatToParts(new Date()).map((x) => [x.type, x.value]))
   return { date: `${p.year}-${p.month}-${p.day}`, hour: +p.hour }
 }
+const dayIn = (iso: string, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
+const shiftDay = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10)
+const fmtKm = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: n < 100 ? 1 : 0 })
+
+/** los lunes: resumen de la semana que terminó (km, salidas, racha) */
+async function weekSummary(row: any, today: string) {
+  const { data } = await admin.from('biketraker_state').select('state').eq('user_id', row.user_id).maybeSingle()
+  const rides = (data?.state?.activities ?? []).filter(isRide)
+  if (!rides.length) return null
+  const tz = row.tz || 'America/Argentina/Buenos_Aires'
+  const days = rides.map((a: any) => ({ d: dayIn(a.start, tz), km: a.distanceKm ?? 0 }))
+  const inWeek = (mon: string) => days.filter((x: any) => x.d >= mon && x.d <= shiftDay(mon, 6))
+  const lastMon = shiftDay(today, -7)
+  const w = inWeek(lastMon)
+  const kmW = w.reduce((s: number, x: any) => s + x.km, 0)
+  const prev = inWeek(shiftDay(lastMon, -7)).reduce((s: number, x: any) => s + x.km, 0)
+  let streak = 0
+  for (let m = lastMon; inWeek(m).length && streak < 520; m = shiftDay(m, -7)) streak++
+  if (!w.length) return { title: 'Semana pasada sin salidas', body: 'Arrancá esta con una vuelta corta', tag: 'semana', url: './' }
+  const diff = prev ? Math.round(((kmW - prev) / prev) * 100) : null
+  const title = `Semana pasada: ${fmtKm(kmW)} km en ${w.length} ${w.length === 1 ? 'salida' : 'salidas'}`
+  const body = [streak > 1 ? `Racha de ${streak} semanas` : null, diff !== null ? `${diff >= 0 ? '+' : ''}${diff}% vs la anterior` : null].filter(Boolean).join(' · ') || 'Bien ahí'
+  return { title, body, tag: 'semana', url: './' }
+}
 
 /** la llama el cron cada hora: avisa a quien tenga elegida esta hora y todavía no recibió hoy */
 async function morning() {
@@ -207,6 +231,11 @@ async function morning() {
     if (await send(row, await forecastMessage(row))) {
       sent++
       await admin.from('biketraker_push').update({ last_sent: date }).eq('endpoint', row.endpoint)
+      // lunes: además, el resumen de la semana
+      if (new Date(date + 'T12:00:00Z').getUTCDay() === 1) {
+        const w = await weekSummary(row, date).catch(() => null)
+        if (w && (await send(row, w))) sent++
+      }
     }
   }
   return { sent }

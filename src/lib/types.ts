@@ -99,6 +99,8 @@ export interface Profile {
   /** se cargan una vez y se actualizan cuando cambian */
   weightKg?: number
   vo2max?: number
+  /** objetivo de km para el año en curso */
+  yearGoalKm?: number
 }
 
 export interface CheckIn {

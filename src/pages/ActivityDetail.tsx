@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Area, AreaChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from 'recharts'
-import { ArrowLeft, Pencil, Trash2, Target } from 'lucide-react'
+import { ArrowLeft, Pencil, Trash2 } from 'lucide-react'
 import type { TrackPoint } from '../lib/types'
 import { useStore } from '../lib/store'
 import { activityZones, downsample, ZONE_COLORS, ZONE_NAMES, zoneBounds } from '../lib/metrics'
@@ -9,7 +9,7 @@ import { Bar, Button, Card, ChartTip, Chip, CountUp, Modal, SectionTitle, Segmen
 import { RouteMap, legendGradient, type ColorBy } from '../components/maps'
 import ActivityForm from '../components/ActivityForm'
 import Photos from '../components/Photos'
-import { RecordChips, SameRouteCard, ShareButton, WindCard } from '../components/RideExtras'
+import { NewRoadsCard, RecordChips, SameRouteCard, ShareButton, WindCard } from '../components/RideExtras'
 import { go } from '../App'
 
 export default function ActivityDetail({ id }: { id: string }) {
@@ -155,6 +155,7 @@ export default function ActivityDetail({ id }: { id: string }) {
       <div className="grid gap-3 empty:hidden lg:grid-cols-2">
         <WindCard a={a} />
         <SameRouteCard a={a} />
+        <NewRoadsCard a={a} />
       </div>
 
       {series.length > 0 && (

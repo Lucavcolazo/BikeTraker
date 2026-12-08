@@ -1,14 +1,15 @@
 import { useMemo } from 'react'
 import { motion } from 'motion/react'
-import { Bar as RBar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Area, AreaChart, ReferenceLine } from 'recharts'
 import { ArrowUpRight, Clock, Flame, Mountain, Route, Upload, Wrench, Trophy, Zap } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { ridesOnly, actsInRange, activityZones, bikeOdometer, componentWear, kmByDay, records, RECORDS, recovery, totals, weeklyKm, wearColor, weekStreak, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
+import { ridesOnly, actsInRange, bikeOdometer, componentWear, records, RECORDS, recovery, totals, weeklyKm, wearColor, weekStreak } from '../lib/metrics'
 import { addDays, dur, isoDate, km, longDate, parseISODate, relDays, shortDate, today, weekStart, dow, timeOf } from '../lib/format'
-import { Bar, Card, ChartTip, Chip, CountUp, Empty, Ring, SectionTitle, Stat, cx } from '../components/ui'
+import { Bar, Card, Chip, CountUp, Empty, Ring, SectionTitle, Stat, cx } from '../components/ui'
 import { RouteSketch } from '../components/maps'
 import { go } from '../App'
-import MonthAndRhythm from '../components/Rhythm'
+import RhythmCard from '../components/Rhythm'
+import KmCard from '../components/KmCard'
+import { GoalCard, WearBanner } from '../components/HomeExtras'
 import WeatherCard from '../components/Weather'
 
 export default function Overview() {
@@ -32,16 +33,6 @@ export default function Overview() {
     return ws.reduce((a, b) => a + b, 0) / 4
   }, [realWeek, wk])
   const monthName = parseISODate(t).toLocaleString('es-AR', { month: 'long' })
-
-  const chart = useMemo(() => {
-    const sorted = [...realWeek.keys()].sort()
-    if (!sorted.length) return []
-    const out = []
-    for (let w = sorted[0]; w <= wk; w = addDays(w, 7))
-      out.push({ w, label: shortDate(w), real: +(realWeek.get(w) ?? 0).toFixed(1), current: w === wk })
-    return out
-  }, [realWeek, wk])
-
 
   const last = acts[0]
   const bike = state.bikes[0]
@@ -78,6 +69,7 @@ export default function Overview() {
       </div>
 
       <WeatherCard activities={acts} />
+      <WearBanner />
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -100,33 +92,18 @@ export default function Overview() {
           </div>
         </Card>
         <StreakCard />
-        <Card className="p-5" delay={0.1}><Stat label="Desnivel semana" value={week.elev} unit="m" sub={`Total: ${km(all.elev, 0)} m`} icon={<Mountain size={13} />} /></Card>
         <RecoveryCard />
+        <GoalCard />
         <RecordsCard />
       </div>
 
-      <MonthAndRhythm />
+      <div className="grid gap-3 lg:grid-cols-2">
+        <KmCard />
+        <RhythmCard />
+      </div>
 
-      {/* Weekly chart + last ride */}
-      <div className="grid gap-3 xl:grid-cols-[1fr_380px]">
-        <Card className="p-5" delay={0.1}>
-          <SectionTitle>Kilómetros por semana</SectionTitle>
-          <div className="h-[260px]">
-            <ResponsiveContainer>
-              <ComposedChart data={chart} margin={{ left: -18, right: 4, top: 6 }}>
-                <CartesianGrid vertical={false} />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={10} />
-                <YAxis tickLine={false} axisLine={false} />
-                <Tooltip content={<ChartTip fmt={(v: number) => `${km(v)} km`} />} cursor={{ fill: 'rgb(255 255 255 / 0.03)' }} />
-                <RBar dataKey="real" name="Real" barSize={22} radius={[6, 6, 2, 2]} animationDuration={900}>
-                  {chart.map((d) => <Cell key={d.w} fill={d.current ? '#e6dfcf' : 'rgb(230 223 207 / 0.55)'} />)}
-                </RBar>
-                {chart.some((d) => d.current) && <ReferenceLine x={chart.find((d) => d.current)?.label} stroke="#e6dfcf" strokeDasharray="3 4" strokeOpacity={0.5} />}
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
+      {/* Last ride + bike */}
+      <div className="grid gap-3 lg:grid-cols-2">
         <Card className="flex flex-col overflow-hidden" delay={0.15} onClick={last ? () => go(`salidas/${last.id}`) : undefined}>
           {last ? (
             <>
@@ -154,11 +131,6 @@ export default function Overview() {
             <Empty icon={<Route size={22} />} title="Todavía no hay salidas" text="Importá un archivo de Strava o del Apple Watch, o cargala a mano." action={<a href="#/salidas" className="text-sm text-volt-ink">Ir a Salidas →</a>} />
           )}
         </Card>
-      </div>
-
-      {/* Bike + totals */}
-      <div className="grid gap-3 lg:grid-cols-[1.3fr_1fr]">
-        <Card className="p-5" delay={0.2}><SectionTitle>Calendario</SectionTitle><SeasonGrid /></Card>
         <Card className="p-5" delay={0.3} onClick={() => go('bici')}>
           <SectionTitle right={<Wrench size={15} className="text-mute" />}>{bike?.name ?? 'Bici'} · <span className="tnum text-ink">{km(odo, 0)} km</span></SectionTitle>
           <div className="grid gap-3.5">
@@ -183,43 +155,11 @@ export default function Overview() {
   )
 }
 
-function Legend({ c, l }: { c: string; l: string }) {
-  return <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: c }} />{l}</span>
-}
-
 function Mini({ l, v, u }: { l: string; v: string; u?: string }) {
   return (
     <div>
       <div className="text-[10px] uppercase tracking-wider text-dim">{l}</div>
       <div className="font-display text-[15px] font-semibold tnum">{v}{u && <span className="ml-0.5 text-[11px] font-normal text-mute">{u}</span>}</div>
-    </div>
-  )
-}
-
-/** Calendario: columnas = semanas, filas = días (últimas ~20 semanas) */
-export function SeasonGrid() {
-  const { state } = useStore()
-  const real = useMemo(() => kmByDay(ridesOnly(state.activities)), [state.activities])
-  const t = today()
-  const weeks: string[] = []
-  for (let w = addDays(weekStart(t), -7 * 19); w <= t; w = addDays(w, 7)) weeks.push(w)
-  const max = Math.max(40, ...real.values())
-  return (
-    <div className="flex gap-[3px] overflow-x-auto pb-1">
-      <div className="mr-1 grid grid-rows-7 gap-[3px] text-[9px] leading-[14px] text-dim">{['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => <span key={i}>{d}</span>)}</div>
-      {weeks.map((w, wi) => (
-        <div key={w} className="grid grid-rows-7 gap-[3px]">
-          {Array.from({ length: 7 }, (_, i) => {
-            const d = addDays(w, i)
-            const r = real.get(d) ?? 0
-            return (
-              <div key={d} title={`${shortDate(d)}${r ? ` · ${km(r)} km` : ''}`}
-                className={cx('h-[14px] w-[14px] rounded-[4px] transition-transform hover:scale-125', d === t && 'ring-1 ring-white', d > t && 'opacity-30')}
-                style={{ background: r ? `color-mix(in srgb, #e6dfcf ${30 + (r / max) * 70}%, #1b1a17)` : 'rgb(255 255 255 / 0.045)', animation: `fadeIn .4s ${wi * 0.025}s both` }} />
-            )
-          })}
-        </div>
-      ))}
     </div>
   )
 }

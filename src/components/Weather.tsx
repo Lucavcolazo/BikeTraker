@@ -41,8 +41,12 @@ export function rideScore(h: Hour): Verdict {
   if (h.day && h.uv >= 8) { s -= h.uv >= 10 ? 14 : 8; issues.push(`UV ${Math.round(h.uv)}`) }
   if (!h.day) { s = Math.min(s - 5, 55); issues.push('De noche') }
   s = Math.max(0, Math.min(100, Math.round(s)))
+  return { score: s, ...labelOf(s), issues }
+}
+
+function labelOf(s: number) {
   const [label, color] = s >= 80 ? ['Ideal', '#e6dfcf'] : s >= 60 ? ['Buena', '#3fc8a8'] : s >= 40 ? ['Regular', '#ffb547'] : ['Mejor no', '#ff5d4a']
-  return { score: s, label, color, issues }
+  return { label, color }
 }
 
 const DESC: Record<number, string> = { 0: 'Despejado', 1: 'Mayormente despejado', 2: 'Parcialmente nublado', 3: 'Nublado', 45: 'Niebla', 48: 'Niebla', 51: 'Llovizna', 53: 'Llovizna', 55: 'Llovizna', 61: 'Lluvia débil', 63: 'Lluvia', 65: 'Lluvia fuerte', 80: 'Chaparrones', 81: 'Chaparrones', 82: 'Chaparrones fuertes', 95: 'Tormenta', 96: 'Tormenta con granizo', 99: 'Tormenta con granizo' }
@@ -137,19 +141,24 @@ export default function WeatherCard({ activities }: { activities: Activity[] }) 
   const v = rideScore(now)
   const next = hours.slice(idx, idx + 13)
   const win = bestWindow(hours, idx)
+  // de noche no tiene sentido puntuar "ahora": mostramos la mejor hora de mañana
+  const tmrw = !now.day && win?.tomorrow ? hours.find((h) => h.time === win.start) : undefined
+  const tv = tmrw ? rideScore(tmrw) : null
+  const shown = tv ? { ...tv, score: win!.avg, ...labelOf(win!.avg) } : v
 
   return (
     <Card className="p-5">
       <div className="grid gap-6 lg:grid-cols-[auto_auto_1fr] lg:items-center lg:gap-8">
         <div className="flex items-center gap-4">
-          <Ring pct={v.score / 100} size={92} stroke={7} color={v.color}>
-            <div className="font-display text-2xl font-semibold leading-none tnum">{v.score}</div>
+          <Ring pct={shown.score / 100} size={92} stroke={7} color={shown.color}>
+            <div className="font-display text-2xl font-semibold leading-none tnum">{shown.score}</div>
           </Ring>
           <div>
-            <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-mute">Para salir ahora</div>
-            <div className="font-display text-2xl font-semibold" style={{ color: v.color }}>{v.label}</div>
+            <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-mute">{tmrw ? `Mañana a las ${+tmrw.time.slice(11, 13)}` : 'Para salir ahora'}</div>
+            <div className="font-display text-2xl font-semibold" style={{ color: shown.color }}>{shown.label}</div>
             <div className="mt-1 flex flex-wrap gap-1">
-              {v.issues.slice(0, 3).map((i) => <span key={i} className="rounded-md bg-white/[0.05] px-1.5 py-0.5 text-[11px] text-mute">{i}</span>)}
+              {tmrw && <span className="rounded-md bg-white/[0.05] px-1.5 py-0.5 text-[11px] text-mute">{Math.round(tmrw.temp)}° · {DESC[tmrw.code] ?? ''}</span>}
+              {shown.issues.slice(0, tmrw ? 2 : 3).map((i) => <span key={i} className="rounded-md bg-white/[0.05] px-1.5 py-0.5 text-[11px] text-mute">{i}</span>)}
             </div>
           </div>
         </div>

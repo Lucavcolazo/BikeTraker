@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
-import { Area, AreaChart, Bar as RBar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Activity as ActIcon, Flame, Gauge, HeartPulse, Mountain, Pencil, Timer, TrendingDown, TrendingUp } from 'lucide-react'
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { HeartPulse, Mountain, Pencil, Timer } from 'lucide-react'
 import type { Activity, Profile } from '../lib/types'
 import { useStore } from '../lib/store'
-import { activityZones, formLabel, loadSeries, ridesOnly, trimp, zoneBounds, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
-import { plural, addDays, dur, isoDate, km, shortDate, today, weekStart } from '../lib/format'
-import { Card, ChartTip, Field, PageHeader, SectionTitle, Stat, cx } from '../components/ui'
+import { activityZones, loadSeries, ridesOnly, trimp, zoneBounds, ZONE_COLORS, ZONE_NAMES } from '../lib/metrics'
+import { addDays, dur, isoDate, km, shortDate, today, weekStart } from '../lib/format'
+import { Card, ChartTip, Field, PageHeader, SectionTitle, cx } from '../components/ui'
 
 interface Week {
   start: string
@@ -77,11 +77,6 @@ export default function BodyPage() {
   const { profile } = state
   const [editing, setEditing] = useState(!profile.weightKg && !profile.birthYear)
   const weeks = useMemo(() => buildWeeks(state.activities, profile, 12), [state.activities, profile])
-  const now = weeks.at(-1)!
-  const prev4 = weeks.slice(-5, -1)
-  const avg4 = prev4.reduce((s, w) => s + w.km, 0) / (prev4.length || 1)
-  const avgLoad4 = prev4.reduce((s, w) => s + w.load, 0) / (prev4.length || 1)
-  const form = formLabel(now.tsb)
   const feel = state.weekFeel ?? {}
   const setFeel = (wk: string, v?: number) =>
     update((s) => {
@@ -90,43 +85,10 @@ export default function BodyPage() {
       else delete next[wk]
       return { ...s, weekFeel: next }
     })
-  const hasRides = weeks.some((w) => w.rides)
 
   return (
     <div className="grid gap-5">
       <PageHeader title="Estado físico" />
-
-      {/* esta semana */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="p-5"><Stat label="Km esta semana" value={now.km} decimals={1} unit="km" icon={<ActIcon size={13} />}
-          sub={avg4 ? <Delta v={now.km} base={avg4} suffix="vs tu promedio" /> : plural(now.rides, 'salida')} /></Card>
-        <Card className="p-5" delay={0.05}><Stat label="Tiempo en bici" value={now.sec / 3600} decimals={1} unit="h" icon={<Timer size={13} />}
-          sub={`${now.rides} ${now.rides === 1 ? 'salida' : 'salidas'}${now.longest ? ` · la más larga ${km(now.longest)} km` : ''}`} /></Card>
-        <Card className="p-5" delay={0.1}><Stat label="Carga" value={now.load} icon={<Flame size={13} />}
-          sub={avgLoad4 ? <Delta v={now.load} base={avgLoad4} suffix="vs promedio" /> : 'según tu pulso'} /></Card>
-        <Card className="p-5" delay={0.15}><Stat label="Forma" value={now.tsb} icon={<Gauge size={13} />}
-          sub={<span className={form.tone}>{hasRides ? form.label : 'Sin salidas'}</span>} /></Card>
-      </div>
-
-      {/* semana a semana */}
-      <Card className="p-5">
-        <SectionTitle right={<div className="flex items-center gap-3 text-[11px] text-mute"><Legend c="rgb(230 223 207 / 0.55)" l="Km" /><Legend c="#5cc8ff" l="Fitness" line /></div>}>Últimas 12 semanas</SectionTitle>
-        {hasRides ? (
-          <div className="h-[240px]">
-            <ResponsiveContainer>
-              <ComposedChart data={weeks.map((w) => ({ ...w, label: shortDate(w.start), km: +w.km.toFixed(1) }))} margin={{ left: -18, right: 4, top: 6 }}>
-                <CartesianGrid vertical={false} />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
-                <YAxis yAxisId="km" tickLine={false} axisLine={false} />
-                <YAxis yAxisId="ctl" orientation="right" hide />
-                <Tooltip content={<ChartTip labelFmt={(l: string) => `Semana del ${l}`} />} cursor={{ fill: 'rgb(255 255 255 / 0.03)' }} />
-                <RBar yAxisId="km" dataKey="km" name="Km" fill="rgb(230 223 207 / 0.55)" radius={[6, 6, 2, 2]} maxBarSize={34} />
-                <Line yAxisId="ctl" dataKey="ctl" name="Fitness" stroke="#5cc8ff" strokeWidth={2} dot={{ r: 2.5, fill: '#5cc8ff', strokeWidth: 0 }} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        ) : <p className="py-16 text-center text-sm text-mute">Sin salidas todavía.</p>}
-      </Card>
 
       <LoadAndZones />
 
@@ -161,24 +123,12 @@ export default function BodyPage() {
   )
 }
 
-function Delta({ v, base, suffix }: { v: number; base: number; suffix: string }) {
-  const pct = Math.round(((v - base) / base) * 100)
-  const up = pct >= 0
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className={cx('inline-flex items-center gap-0.5 tnum', up ? 'text-volt-ink' : 'text-amber')}>{up ? <TrendingUp size={12} /> : <TrendingDown size={12} />}{up ? '+' : ''}{pct}%</span>
-      <span>{suffix}</span>
-    </span>
-  )
-}
-
 function Legend({ c, l, line }: { c: string; l: string; line?: boolean }) {
   return <span className="flex items-center gap-1.5"><span className={line ? 'h-0.5 w-3 rounded' : 'h-2.5 w-2.5 rounded-sm'} style={{ background: c }} />{l}</span>
 }
 
 function WeekRow({ w, prev, current, feel, onFeel, delay }: { w: Week; prev?: Week; current: boolean; feel?: number; onFeel: (v?: number) => void; delay: number }) {
   const zt = w.zones.reduce((a, b) => a + b, 0)
-  const f = formLabel(w.tsb)
   const diff = prev && prev.km ? Math.round(((w.km - prev.km) / prev.km) * 100) : undefined
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay, duration: 0.35 }}
@@ -186,7 +136,6 @@ function WeekRow({ w, prev, current, feel, onFeel, delay }: { w: Week; prev?: We
       <div>
         <div className="text-[11px] uppercase tracking-wider text-dim">{current ? 'Esta semana' : 'Semana'}</div>
         <div className="font-medium">{weekLabel(w)}</div>
-        {w.rides > 0 && <div className={cx('mt-0.5 text-xs', f.tone)}>{f.label}</div>}
       </div>
 
       {w.rides ? (
@@ -201,7 +150,6 @@ function WeekRow({ w, prev, current, feel, onFeel, delay }: { w: Week; prev?: We
             <M icon={<Mountain size={12} />} v={`${Math.round(w.elev)} m`} />
             <M v={`${km(w.avgSpeed)} km/h`} />
             {w.avgHr && <M icon={<HeartPulse size={12} />} v={`${w.avgHr} ppm`} />}
-            <M icon={<Flame size={12} />} v={`carga ${w.load}`} />
           </div>
           {zt > 0 && (
             <div className="flex h-1.5 overflow-hidden rounded-full bg-white/[0.04]" title={w.zones.map((z, k) => `${ZONE_NAMES[k]}: ${Math.round(z / 60)} min`).join('\n')}>

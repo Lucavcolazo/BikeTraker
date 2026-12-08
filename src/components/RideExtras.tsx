@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'motion/react'
-import { Loader2, Navigation, Route, Share2, Trophy, Wind } from 'lucide-react'
+import { Compass, Copy, Loader2, Navigation, Route, Share2, Trophy, Wind } from 'lucide-react'
 import type { Activity } from '../lib/types'
 import { useStore } from '../lib/store'
-import { records, sameRoute, windSplit } from '../lib/metrics'
-import { dur, isoDate, km, longDate, shortDate, timeOf } from '../lib/format'
-import { Button, Card, Chip, SectionTitle, cx } from './ui'
+import { newRoads, records, sameRoute, windSplit } from '../lib/metrics'
+import { dur, isoDate, km, shortDate } from '../lib/format'
+import { Button, Card, Chip, Modal, SectionTitle, cx } from './ui'
+import { TEMPLATES, canvasBlob, renderTemplate, type Tpl } from '../lib/shareCards'
 import { go } from '../App'
 
 // ------------------------------------------------------------------ récords
@@ -45,6 +46,45 @@ export function SameRouteCard({ a }: { a: Activity }) {
         })}
       </div>
       <div className="mt-1.5 flex justify-between text-[10px] text-dim tnum"><span>{shortDate(isoDate(all[0].start))}</span><span>{shortDate(isoDate(all.at(-1)!.start))}</span></div>
+    </Card>
+  )
+}
+
+// ------------------------------------------------------------------ caminos nuevos
+const NEW = '#3fc8a8'
+export function NewRoadsCard({ a }: { a: Activity }) {
+  const { state } = useStore()
+  const r = useMemo(() => newRoads(a, state.activities), [a, state.activities])
+  const paths = useMemo(() => {
+    if (!r) return null
+    const poly = a.poly
+    const lats = poly.map((p) => p[0]), lons = poly.map((p) => p[1])
+    const minLat = Math.min(...lats), maxLat = Math.max(...lats), minLon = Math.min(...lons), maxLon = Math.max(...lons)
+    const k = Math.cos(((minLat + maxLat) / 2) * (Math.PI / 180))
+    const w = (maxLon - minLon) * k || 1e-6, h = maxLat - minLat || 1e-6
+    const sc = 88 / Math.max(w, h), ox = (100 - w * sc) / 2, oy = (100 - h * sc) / 2
+    const pt = (p: [number, number]) => `${(ox + (p[1] - minLon) * k * sc).toFixed(1)},${(oy + (maxLat - p[0]) * sc).toFixed(1)}`
+    const all = poly.map((p, i) => `${i ? 'L' : 'M'}${pt(p)}`).join('')
+    let fresh = ''
+    for (let i = 1; i < poly.length; i++) if (!r.flags[i] && !r.flags[i - 1]) fresh += `M${pt(poly[i - 1])}L${pt(poly[i])}`
+    return { all, fresh }
+  }, [a.poly, r])
+  if (!r || !paths) return null
+  const pct = Math.round(r.pct * 100)
+  return (
+    <Card className="flex items-center gap-5 p-5">
+      <svg viewBox="0 0 100 100" className="h-[104px] w-[104px] shrink-0">
+        <path d={paths.all} fill="none" stroke="rgb(255 255 255 / 0.22)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <path d={paths.fresh} fill="none" stroke={NEW} strokeWidth={2.6} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <div className="min-w-0">
+        <SectionTitle className="!mb-2"><span className="flex items-center gap-2"><Compass size={14} /> Caminos nuevos</span></SectionTitle>
+        <div className="flex items-baseline gap-2">
+          <span className="font-display text-[34px] font-semibold leading-none tnum" style={{ color: pct ? NEW : undefined }}>{pct}%</span>
+          {pct > 0 && <span className="text-sm text-mute tnum">{km(r.km)} km</span>}
+        </div>
+        <div className="mt-1.5 text-xs text-mute">{pct >= 60 ? 'Casi todo por calles nuevas' : pct >= 15 ? 'En verde, lo que nunca habías hecho' : pct > 0 ? 'Casi todo conocido · en verde lo nuevo' : 'Todo por calles conocidas'}</div>
+      </div>
     </Card>
   )
 }
@@ -122,85 +162,116 @@ export function WindCard({ a }: { a: Activity }) {
 }
 
 // ------------------------------------------------------------------ compartir
-async function renderShare(a: Activity): Promise<Blob> {
-  const W = 1080, H = 1920
-  const c = document.createElement('canvas')
-  c.width = W; c.height = H
-  const g = c.getContext('2d')!
-  await document.fonts.ready
-  const font = getComputedStyle(document.body).getPropertyValue('--font-display') || 'system-ui'
-  g.fillStyle = '#000'; g.fillRect(0, 0, W, H)
-  const glow = g.createRadialGradient(W / 2, 760, 50, W / 2, 760, 900)
-  glow.addColorStop(0, 'rgba(230,223,207,0.10)'); glow.addColorStop(1, 'rgba(0,0,0,0)')
-  g.fillStyle = glow; g.fillRect(0, 0, W, H)
-
-  // recorrido
-  if (a.poly.length > 1) {
-    const lat0 = a.poly.reduce((s, p) => s + p[0], 0) / a.poly.length
-    const kx = Math.cos((lat0 * Math.PI) / 180)
-    const xs = a.poly.map((p) => p[1] * kx), ys = a.poly.map((p) => -p[0])
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-    const box = { x: 120, y: 330, w: W - 240, h: 860 }
-    const sc = Math.min(box.w / (x1 - x0 || 1), box.h / (y1 - y0 || 1))
-    const ox = box.x + (box.w - (x1 - x0) * sc) / 2, oy = box.y + (box.h - (y1 - y0) * sc) / 2
-    g.lineJoin = 'round'; g.lineCap = 'round'
-    for (const [lw, col, blur] of [[22, 'rgba(230,223,207,0.12)', 30], [7, '#e6dfcf', 0]] as const) {
-      g.beginPath(); g.lineWidth = lw; g.strokeStyle = col; g.shadowColor = '#e6dfcf'; g.shadowBlur = blur
-      xs.forEach((x, i) => { const px = ox + (x - x0) * sc, py = oy + (ys[i] - y0) * sc; i ? g.lineTo(px, py) : g.moveTo(px, py) })
-      g.stroke()
-    }
-    g.shadowBlur = 0
-    const dot = (i: number, col: string) => { g.beginPath(); g.fillStyle = col; g.arc(ox + (xs[i] - x0) * sc, oy + (ys[i] - y0) * sc, 14, 0, 7); g.fill() }
-    dot(0, '#3fc8a8'); dot(xs.length - 1, '#ff5d4a')
-  }
-
-  g.fillStyle = '#8d8f98'; g.font = `500 34px ${font}`
-  g.fillText(`${longDate(isoDate(a.start))} · ${timeOf(a.start)}`.toUpperCase(), 90, 150)
-  g.fillStyle = '#f2f3f5'; g.font = `600 76px ${font}`
-  const name = a.name.length > 24 ? a.name.slice(0, 23) + '…' : a.name
-  g.fillText(name, 90, 250)
-
-  const stats: [string, string, string][] = [
-    ['Distancia', km(a.distanceKm), 'km'],
-    ['Tiempo', dur(a.movingSec), ''],
-    ['Vel. media', km(a.avgSpeed), 'km/h'],
-  ]
-  g.font = `600 150px ${font}`
-  g.fillStyle = '#e6dfcf'
-  g.fillText(stats[0][1], 90, 1420)
-  const w0 = g.measureText(stats[0][1]).width
-  g.font = `400 48px ${font}`; g.fillStyle = '#8d8f98'; g.fillText('km', 90 + w0 + 16, 1420)
-  stats.slice(1).forEach(([l, v, u], i) => {
-    const x = 90 + i * 460
-    g.fillStyle = '#5c5e68'; g.font = `500 30px ${font}`; g.fillText(l.toUpperCase(), x, 1530)
-    g.fillStyle = '#f2f3f5'; g.font = `600 96px ${font}`; g.fillText(v, x, 1630)
-    if (u) { const vw = g.measureText(v).width; g.fillStyle = '#8d8f98'; g.font = `400 36px ${font}`; g.fillText(u, x + vw + 12, 1630) }
-  })
-  const extra = [a.elevGain ? `${a.elevGain} m ↑` : '', a.avgHr ? `${a.avgHr} ppm` : '', a.maxSpeed ? `máx ${km(a.maxSpeed)} km/h` : ''].filter(Boolean).join('   ·   ')
-  g.fillStyle = '#8d8f98'; g.font = `400 36px ${font}`; g.fillText(extra, 90, 1730)
-  g.fillStyle = '#5c5e68'; g.font = `600 34px ${font}`; g.fillText('BikeTraker', 90, 1840)
-
-  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('no se pudo generar'))), 'image/png'))
-}
+const CHECKER = { backgroundColor: '#1c1c1f', backgroundImage: 'conic-gradient(#26262a 25%, transparent 0 50%, #26262a 0 75%, transparent 0)', backgroundSize: '22px 22px' }
 
 export function ShareButton({ a }: { a: Activity }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button onClick={() => setOpen(true)} aria-label="Compartir"><Share2 size={15} /><span className="hidden sm:inline">Compartir</span></Button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Compartir" wide>
+        {open && <ShareSheet a={a} />}
+      </Modal>
+    </>
+  )
+}
+
+type Preview = { url: string; blob: Blob } | 'error'
+
+function ShareSheet({ a }: { a: Activity }) {
   const { toast } = useStore()
+  const list = useMemo(() => TEMPLATES.filter((t) => t.id !== 'foto' || a.photos?.length), [a.photos])
+  const [tpl, setTpl] = useState<Tpl>(() => {
+    const saved = localStorage.getItem('biketraker-share-tpl') as Tpl | null
+    return saved && list.some((t) => t.id === saved) ? saved : 'mapa'
+  })
+  const [prev, setPrev] = useState<Partial<Record<Tpl, Preview>>>({})
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    const urls: string[] = []
+    ;(async () => {
+      // primero la elegida, después el resto
+      for (const t of [tpl, ...list.map((x) => x.id).filter((x) => x !== tpl)]) {
+        try {
+          const blob = await canvasBlob(await renderTemplate(a, t))
+          if (!alive) return
+          const url = URL.createObjectURL(blob)
+          urls.push(url)
+          setPrev((p) => ({ ...p, [t]: { url, blob } }))
+        } catch {
+          if (alive) setPrev((p) => ({ ...p, [t]: 'error' }))
+        }
+      }
+    })()
+    return () => { alive = false; urls.forEach((u) => URL.revokeObjectURL(u)) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [a.id])
+
+  const pick = (t: Tpl) => { setTpl(t); localStorage.setItem('biketraker-share-tpl', t) }
+  const cur = prev[tpl]
+  const ready = cur && cur !== 'error' ? cur : null
+  const fileName = `${a.name.replace(/[^\w\d-]+/g, '-').toLowerCase()}-${tpl}.png`
+
   const share = async () => {
+    if (!ready) return
     setBusy(true)
     try {
-      const blob = await renderShare(a)
-      const file = new File([blob], `${a.name.replace(/[^\w\d-]+/g, '-').toLowerCase()}.png`, { type: 'image/png' })
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: a.name })
+      const file = new File([ready.blob], fileName, { type: 'image/png' })
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] })
       else {
-        const url = URL.createObjectURL(blob)
-        Object.assign(document.createElement('a'), { href: url, download: file.name }).click()
-        setTimeout(() => URL.revokeObjectURL(url), 2000)
+        Object.assign(document.createElement('a'), { href: ready.url, download: fileName }).click()
+        toast('Imagen descargada')
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') toast((e as Error).message, 'err')
     }
     setBusy(false)
   }
-  return <Button onClick={share} disabled={busy} aria-label="Compartir">{busy ? <Loader2 size={15} className="animate-spin" /> : <Share2 size={15} />}<span className="hidden sm:inline">Compartir</span></Button>
+  const copy = async () => {
+    if (!ready) return
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': Promise.resolve(ready.blob) })])
+      toast(tpl === 'sticker' ? 'Copiado · pegalo sobre una foto en tu historia' : 'Imagen copiada')
+    } catch {
+      toast('No se pudo copiar en este navegador · usá Compartir', 'err')
+    }
+  }
+  const canCopy = typeof ClipboardItem !== 'undefined' && !!navigator.clipboard?.write
+  const sticker = tpl === 'sticker'
+
+  return (
+    <div className="grid gap-4">
+      <div className="grid place-items-center rounded-2xl p-3" style={sticker ? CHECKER : { background: 'rgb(255 255 255 / 0.03)' }}>
+        <div className={cx('relative overflow-hidden rounded-xl', sticker ? 'aspect-[1080/1500]' : 'aspect-[9/16] shadow-2xl')} style={{ height: 'min(44dvh, 520px)' }}>
+          {ready ? <motion.img key={ready.url} src={ready.url} alt="" className="h-full w-full object-contain" initial={{ opacity: 0 }} animate={{ opacity: 1 }} />
+            : cur === 'error' ? <div className="grid h-full place-items-center px-6 text-center text-sm text-mute">{tpl === 'foto' ? 'No se pudo usar la foto de Strava' : 'No se pudo generar'}</div>
+            : <div className="grid h-full place-items-center"><Loader2 size={22} className="animate-spin text-mute" /></div>}
+        </div>
+      </div>
+
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {list.map((t) => {
+          const p = prev[t.id]
+          return (
+            <button key={t.id} onClick={() => pick(t.id)} className={cx('grid shrink-0 gap-1.5 rounded-xl p-1.5 text-left transition', tpl === t.id ? 'bg-white/[0.09] ring-1 ring-volt/60' : 'hover:bg-white/[0.04]')}>
+              <div className="h-[92px] w-[52px] overflow-hidden rounded-md" style={t.id === 'sticker' ? CHECKER : { background: 'rgb(255 255 255 / 0.05)' }}>
+                {p && p !== 'error' && <img src={p.url} alt="" className="h-full w-full object-cover" />}
+              </div>
+              <span className={cx('text-[11px]', tpl === t.id ? 'text-ink' : 'text-mute')}>{t.label}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xs text-mute">{TEMPLATES.find((t) => t.id === tpl)?.hint}</span>
+        <div className="flex gap-2">
+          {canCopy && <Button variant={sticker ? 'primary' : 'ghost'} onClick={copy} disabled={!ready}><Copy size={15} /> Copiar</Button>}
+          <Button variant={sticker && canCopy ? 'ghost' : 'primary'} onClick={share} disabled={!ready || busy}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Share2 size={15} />} Compartir</Button>
+        </div>
+      </div>
+    </div>
+  )
 }

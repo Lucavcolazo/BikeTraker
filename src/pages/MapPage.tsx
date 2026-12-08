@@ -13,6 +13,8 @@ export default function MapPage() {
   const { state } = useStore()
   const [range, setRange] = useState<Range>('all')
   const [sel, setSel] = useState<string | null>(null)
+  const [heat, setHeat] = useState(() => localStorage.getItem('biketraker-map-heat') === '1')
+  const toggleHeat = (v: boolean) => { setHeat(v); localStorage.setItem('biketraker-map-heat', v ? '1' : '0') }
   const list = useMemo(() => {
     const cutoff = range === 'all' ? 0 : Date.now() - +range * 864e5
     return state.activities.filter((a) => a.poly.length > 1 && Date.parse(a.start) >= cutoff)
@@ -26,13 +28,17 @@ export default function MapPage() {
 
   return (
     <div>
-      <PageHeader title="Mapa" right={<Segmented value={range} onChange={setRange} options={[{ value: '30', label: '30 días' }, { value: '90', label: '90 días' }, { value: 'all', label: 'Todo' }]} />} />
+      <PageHeader title="Mapa" right={
+        <div className="flex flex-wrap gap-2">
+          <Segmented value={heat ? 'heat' : 'routes'} onChange={(v) => toggleHeat(v === 'heat')} options={[{ value: 'routes', label: 'Recorridos' }, { value: 'heat', label: 'Calor' }]} />
+          <Segmented value={range} onChange={setRange} options={[{ value: '30', label: '30 días' }, { value: '90', label: '90 días' }, { value: 'all', label: 'Todo' }]} />
+        </div>} />
       {!list.length ? (
         <Card><Empty icon={<MapIcon size={22} />} title="Sin recorridos todavía" text="Cuando importes salidas con GPS (GPX o FIT), aparecen todas acá superpuestas." /></Card>
       ) : (
         <div className="grid gap-3 xl:grid-cols-[1fr_300px]">
           <Card className="relative h-[70vh] min-h-[420px] overflow-hidden">
-            <AllRoutesMap routes={routes} selected={sel} onSelect={setSel} />
+            <AllRoutesMap routes={routes} selected={sel} onSelect={setSel} heat={heat} />
             <div className="pointer-events-none absolute bottom-6 left-3 z-[500] flex gap-5 rounded-xl bg-bg/80 px-4 py-3 backdrop-blur">
               <div><div className="text-[10px] uppercase tracking-wider text-dim">Recorridos</div><div className="font-display text-lg font-semibold tnum">{t.rides}</div></div>
               <div><div className="text-[10px] uppercase tracking-wider text-dim">Km</div><div className="font-display text-lg font-semibold tnum">{km(t.km, 0)}</div></div>

@@ -115,7 +115,7 @@ export function RouteSketch({ poly, className, stroke = '#e6dfcf', animateDraw =
   )
 }
 
-export function AllRoutesMap({ routes, selected, onSelect, className }: { routes: { id: string; poly: [number, number][]; name: string; color: string }[]; selected?: string | null; onSelect?: (id: string) => void; className?: string }) {
+export function AllRoutesMap({ routes, selected, onSelect, className, heat }: { routes: { id: string; poly: [number, number][]; name: string; color: string }[]; selected?: string | null; onSelect?: (id: string) => void; className?: string; heat?: boolean }) {
   const bounds = useMemo(() => {
     const all = routes.flatMap((r) => r.poly)
     return all.length ? L.latLngBounds(all) : null
@@ -126,6 +126,8 @@ export function AllRoutesMap({ routes, selected, onSelect, className }: { routes
       <TileLayer url={TILE_URL} attribution={TILE_ATTR} className="rv-tiles" />
       <ZoomControl position="bottomright" />
       <FitBounds bounds={bounds} />
+      {heat && routes.map((r) => <Polyline key={`g-${r.id}`} positions={r.poly} interactive={false} pathOptions={{ color: '#ff9a3d', weight: 9, opacity: 0.05, lineCap: 'round' }} />)}
+      {heat && routes.map((r) => <Polyline key={`c-${r.id}`} positions={r.poly} interactive={false} pathOptions={{ color: '#ffd84a', weight: 2.5, opacity: 0.2, lineCap: 'round' }} />)}
       {[...routes].sort((a, b) => (a.id === selected ? 1 : 0) - (b.id === selected ? 1 : 0)).map((r) => (
         <Polyline
           key={r.id}
@@ -133,8 +135,8 @@ export function AllRoutesMap({ routes, selected, onSelect, className }: { routes
           eventHandlers={{ click: () => onSelect?.(r.id) }}
           pathOptions={{
             color: selected === r.id ? '#5cc8ff' : r.color,
-            weight: selected === r.id ? 5 : 3,
-            opacity: selected && selected !== r.id ? 0.25 : 0.75,
+            weight: selected === r.id ? 5 : heat ? 8 : 3,
+            opacity: selected === r.id ? 0.9 : heat ? 0 : selected ? 0.25 : 0.75,
           }}
         >
           <Tooltip sticky className="rv-tip">{r.name}</Tooltip>

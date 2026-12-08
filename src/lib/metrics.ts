@@ -387,3 +387,46 @@ export function windSplit(poly: [number, number][], fromDeg: number) {
   const t = head + tail + cross || 1
   return { head: head / t, tail: tail / t, cross: cross / t }
 }
+
+// ------------------------------------------------------------------ caminos nuevos
+const CELL = 0.0006 // ~65 m de latitud
+/** grilla de celdas por donde ya pasaste (densificando cada tramo cada ~30 m) */
+function visitedGrid(polys: [number, number][][]) {
+  const g = new Set<string>()
+  for (const poly of polys) {
+    const k = Math.cos((poly[0]?.[0] ?? 0) * (Math.PI / 180))
+    for (let i = 0; i < poly.length; i++) {
+      const [la, lo] = poly[i]
+      const nx = poly[i + 1]
+      const steps = nx ? Math.max(1, Math.ceil(Math.hypot(nx[0] - la, (nx[1] - lo) * k) / (CELL / 2))) : 1
+      for (let s = 0; s < steps; s++) {
+        const f = s / steps
+        const y = la + (nx ? (nx[0] - la) * f : 0), x = lo + (nx ? (nx[1] - lo) * f : 0)
+        g.add(`${Math.round(y / CELL)},${Math.round((x * k) / CELL)}`)
+      }
+    }
+  }
+  return g
+}
+
+/** qué parte de la salida fue por calles donde nunca habías andado (antes de esta) */
+export function newRoads(a: Activity, acts: Activity[]) {
+  if (a.poly.length < 2) return null
+  const before = acts.filter((x) => x.id !== a.id && x.poly.length > 1 && x.start < a.start)
+  if (!before.length) return null
+  const g = visitedGrid(before.map((x) => x.poly))
+  const k = Math.cos(a.poly[0][0] * (Math.PI / 180))
+  const seen = (p: [number, number]) => {
+    const cy = Math.round(p[0] / CELL), cx = Math.round((p[1] * k) / CELL)
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (g.has(`${cy + dy},${cx + dx}`)) return true
+    return false
+  }
+  const flags = a.poly.map(seen)
+  let newM = 0, totM = 0
+  for (let i = 1; i < a.poly.length; i++) {
+    const d = haversine(a.poly[i - 1], a.poly[i])
+    totM += d
+    if (!flags[i] && !flags[i - 1]) newM += d
+  }
+  return { pct: totM ? newM / totM : 0, km: (newM / Math.max(1, totM)) * a.distanceKm, flags }
+}

@@ -96,7 +96,7 @@ export function NotifyCard() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="grid gap-1">
           <SectionTitle className="!mb-2"><span className="flex items-center gap-2"><Bell size={15} /> Aviso a la mañana</span></SectionTitle>
-          <div className="text-sm text-mute">{on ? `Todos los días a las ${hour} h, con la mejor ventana para salir` : 'Cómo viene el día para salir'}</div>
+          <div className="text-sm text-mute">{on ? `Todos los días a las ${hour} h, con la mejor ventana para salir · los lunes, el resumen de la semana` : 'Cómo viene el día para salir y resumen de los lunes'}</div>
         </div>
         {supported && !needsInstall && (
           <div className="flex flex-wrap gap-2">
