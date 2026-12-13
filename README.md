@@ -31,7 +31,7 @@ Cada push a `main` publica en GitHub Pages con `.github/workflows/pages.yml`.
 
 ## Strava automático y aviso de clima
 
-1. **Tablas**: correr `supabase/biketraker-2.sql` en el SQL Editor (tablas aparte, sólo las usa la función).
+1. **Tablas**: correr `supabase/biketraker-2.sql` y `supabase/biketraker-3.sql` en el SQL Editor (tablas aparte, sólo las usa la función).
 2. **App de Strava**: <https://www.strava.com/settings/api> → *Authorization Callback Domain* = `lucavcolazo.github.io`.
    El Client ID va como variable `STRAVA_CLIENT_ID` del repo; el Client Secret **sólo** como secret de Supabase.
 3. **Función**: Supabase → Edge Functions → *Deploy a new function* → nombre `biketraker`, pegar
@@ -40,3 +40,9 @@ Cada push a `main` publica en GitHub Pages con `.github/workflows/pages.yml`.
 5. **Aviso**: el workflow `morning.yml` llama a la función cada hora; avisa a quien eligió esa hora.
    En iPhone hay que instalar la app (Compartir → Agregar a inicio) para poder activar las notificaciones.
    GitHub pausa los cron tras 60 días sin actividad en el repo: se reactiva desde la pestaña Actions.
+
+## Claude (MCP)
+
+La función también es un servidor MCP de sólo lectura en `/functions/v1/biketraker/mcp/<token>`.
+El enlace se crea en **Datos → Claude** y se agrega en Claude como conector personalizado.
+Herramientas: `resumen`, `salidas`, `salida`, `pronostico`, `tendencias`, `estimar_salida`.

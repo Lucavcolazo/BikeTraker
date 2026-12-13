@@ -12,6 +12,7 @@ import type { AppState } from './types'
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const KEY_ = import.meta.env.VITE_SUPABASE_KEY as string | undefined
 export const cloudEnabled = !!(URL_ && KEY_)
+export const SUPABASE_URL = URL_ ?? ''
 
 let client: SupabaseClient | null = null
 export function sb(): SupabaseClient | null {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Bell, BellOff, Loader2, RefreshCw, Share, Unplug } from 'lucide-react'
+import { AlertTriangle, Bell, BellOff, Check, Copy, Loader2, RefreshCw, Share, Sparkles, Unplug } from 'lucide-react'
+import { SUPABASE_URL, cloudEnabled } from '../lib/cloud'
 import { useStore } from '../lib/store'
 import { fn, currentSubscription, isIOS, isStandalone, pushSupported, subscribePush, unsubscribePush, VAPID_PUBLIC_KEY } from '../lib/strava'
 import { homeOf } from './Weather'
@@ -140,5 +141,73 @@ export function StravaBadge({ iconOnly }: { iconOnly?: boolean }) {
       {strava.phase === 'syncing' ? <Loader2 size={14} className="animate-spin" /> : <StravaMark />}
       {!iconOnly && text}
     </a>
+  )
+}
+
+/** enlace secreto para usar BikeTraker como conector en Claude (MCP) */
+export function ClaudeCard() {
+  const { toast } = useStore()
+  const [st, setSt] = useState<{ connected: boolean; lastUsedAt: string | null } | null>(null)
+  const [link, setLink] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => { if (cloudEnabled) fn('mcp-token-status').then(setSt).catch(() => setSt({ connected: false, lastUsedAt: null })) }, [])
+  if (!cloudEnabled) return null
+
+  const create = async () => {
+    if (st?.connected && !confirm('El enlace anterior deja de funcionar. ¿Crear uno nuevo?')) return
+    setBusy(true)
+    try {
+      const { token } = await fn<{ token: string }>('mcp-token-create')
+      setLink(`${SUPABASE_URL}/functions/v1/biketraker/mcp/${token}`)
+      setSt({ connected: true, lastUsedAt: null })
+    } catch (e) { toast((e as Error).message, 'err') }
+    setBusy(false)
+  }
+  const revoke = async () => {
+    setBusy(true)
+    try { await fn('mcp-token-revoke'); setSt({ connected: false, lastUsedAt: null }); setLink(null); toast('Enlace revocado') } catch (e) { toast((e as Error).message, 'err') }
+    setBusy(false)
+  }
+  const copy = async () => {
+    if (!link) return
+    try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1800) } catch { toast('No se pudo copiar', 'err') }
+  }
+
+  return (
+    <Card className="grid gap-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="grid gap-1">
+          <SectionTitle className="!mb-2"><span className="flex items-center gap-2"><Sparkles size={15} className="text-[#d97757]" /> Claude</span></SectionTitle>
+          <div className="text-sm text-mute">
+            {st?.connected
+              ? (st.lastUsedAt ? `Conectado · usado ${ago(st.lastUsedAt)}` : 'Enlace creado · todavía sin usar')
+              : 'Preguntale a Claude si podés salir, cómo te iría o qué comer, con tus datos'}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {st?.connected && <Button onClick={revoke} disabled={busy}><Unplug size={15} /> Revocar</Button>}
+          <Button variant={st?.connected ? 'ghost' : 'primary'} onClick={create} disabled={busy || st === null}>
+            {busy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} {st?.connected ? 'Nuevo enlace' : 'Crear enlace'}
+          </Button>
+        </div>
+      </div>
+
+      {link && (
+        <div className="grid gap-3 rounded-xl bg-white/[0.04] p-4">
+          <div className="flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-lg bg-black/40 px-3 py-2 text-xs text-ink">{link}</code>
+            <Button onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />} {copied ? 'Copiado' : 'Copiar'}</Button>
+          </div>
+          <ol className="grid list-decimal gap-1 pl-5 text-sm text-mute">
+            <li>En Claude: <span className="text-ink">Configuración → Conectores → Agregar conector personalizado</span>.</li>
+            <li>Nombre <span className="text-ink">BikeTraker</span>, pegá este enlace como URL y guardá.</li>
+            <li>En un chat, activá BikeTraker y preguntá: <span className="text-ink">«¿puedo salir hoy?»</span></li>
+          </ol>
+          <div className="text-xs text-dim">Es como una contraseña: no lo compartas. Se muestra una sola vez; si lo perdés, creá uno nuevo.</div>
+        </div>
+      )}
+    </Card>
   )
 }

@@ -4,7 +4,7 @@ import { useStore } from '../lib/store'
 import { plural, daysBetween, isoDate, longDate, today } from '../lib/format'
 import { Button, Card, Modal, PageHeader, SectionTitle } from '../components/ui'
 import { CloudCard } from '../components/Cloud'
-import { NotifyCard, StravaCard } from '../components/Integrations'
+import { ClaudeCard, NotifyCard, StravaCard } from '../components/Integrations'
 
 export default function DataPage() {
   const { state, exportBackup, restoreBackup, resetAll, clearActivities, importFiles } = useStore()
@@ -30,6 +30,7 @@ export default function DataPage() {
       <CloudCard />
       <StravaCard />
       <NotifyCard />
+      <ClaudeCard />
 
       <div className="grid gap-3 lg:grid-cols-2">
         <Card className="p-6">
